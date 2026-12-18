@@ -41,7 +41,7 @@ The included example changes a product response from v1 to v2. The checker finds
 
 This project was built to be checked, not just claimed:
 
-- The skill was compared with plain Claude Code on the same example, three runs each, and then on this project's own web app. The skill's value was not a different answer — it was separating proven breaks from possible ones, with a test run behind each verdict. After per-field isolation was added, it matched the answer key in 3 of 3 runs.
+- **I tested the strongest criticism of this project.** A founder told me Claude could already do this. On real code, he was right: plain Claude matched the answer key in 3 of 3 runs, and my first skill in 0 of 3. I changed the skill to test each field on its own, and it then matched 3 of 3 on the same case. It adds proof, not a better answer.
 - A separate experiment tested whether an automatic check could make Claude more token-efficient. It didn't: the hook used about 6% *more* tokens, against a target of 20% fewer. That result is published in full, with raw logs, in [docs/health-check-experiment](docs/health-check-experiment/README.md).
 - Methods, prompts, results, and limits for both comparisons are in [docs/skill-comparison](docs/skill-comparison/README.md) and [docs/real-codebase-trial](docs/real-codebase-trial/README.md). Samples are small (three runs per side), and the README says so.
 
