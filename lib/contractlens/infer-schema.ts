@@ -1,107 +1,52 @@
-import type { JsonSchemaShape } from "./types";
+import { joinShape, splitShape } from "./shape-parts";
+import type { JsonSchemaShape, ObjectShape } from "./types";
 
-// Merges two shapes into one that describes both. Used to describe a list by
-// all of its items instead of only the first one.
-//
-// Rules (from the plan in the feature/array-inference work):
-//
-// | a                | b                  | merged                                  |
-// |------------------|--------------------|-----------------------------------------|
-// | "number"         | "number"           | "number"                                |
-// | "number"         | "string"           | "number|string"                         |
-// | object           | object             | every key from both; a key only in one  |
-// |                  |                    | becomes "<shape>|undefined"             |
-// | list             | list               | a list of the merged items; an empty    |
-// |                  |                    | list adds nothing                       |
-// | object or list   | a primitive        | a union of type names, e.g. "null|object"|
-//
-// - Union parts are unique and in alphabetical order: "null|number", never
-//   "number|null". Merging into an existing union adds to it.
-// - The order of a and b must not change the result.
-//
-// The tests in __tests__/infer-schema.test.ts describe every rule. Run them with:
-//   npx vitest run lib/contractlens/__tests__/infer-schema.test.ts
+// Merges two objects field by field. A field found in only one of them is
+// merged with "undefined", which records that it is sometimes missing.
+function mergeObjects(a: ObjectShape, b: ObjectShape): ObjectShape {
+  const merged: ObjectShape = {};
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
 
-// Is this shape an object (not a list and not a type name)?
-// Lists are also typeof "object" in JavaScript, so they are excluded.
-function isObjectShape(
-  shape: JsonSchemaShape,
-): shape is { [key: string]: JsonSchemaShape } {
-  return typeof shape === "object" && !Array.isArray(shape);
-}
-
-// Splits a shape into its type names.
-//   "number"      -> ["number"]
-//   "null|number" -> ["null", "number"]
-//   a list        -> ["array"]
-//   an object     -> ["object"]
-function typeNames(shape: JsonSchemaShape): string[] {
-  if (Array.isArray(shape)) {
-    return ["array"];
+  for (const key of keys) {
+    // hasOwn, not "in": "in" also finds names every object inherits, such as
+    // "constructor".
+    const inA = Object.hasOwn(a, key) ? a[key] : "undefined";
+    const inB = Object.hasOwn(b, key) ? b[key] : "undefined";
+    merged[key] = mergeShapes(inA, inB);
   }
-
-  if (isObjectShape(shape)) {
-    return ["object"];
-  }
-
-  // A plain name like "number" has no "|", so split gives ["number"].
-  return shape.split("|");
+  return merged;
 }
 
-// Joins type names into one union: no repeats, alphabetical, joined by "|".
-//   ["string", "number", "string"] -> "number|string"
-function joinTypeNames(names: string[]): JsonSchemaShape {
-  const unique = [...new Set(names)].sort();
-
-  // TypeScript cannot check that a string built at runtime matches the
-  // UnionSchema pattern, so we tell it. Every part came from typeNames, so
-  // each one is a real type name.
-  return unique.join("|") as JsonSchemaShape;
+// Merges two lists. An empty list says nothing about its items, so it adds
+// nothing.
+function mergeLists(a: JsonSchemaShape[], b: JsonSchemaShape[]) {
+  if (a.length === 0) return b;
+  if (b.length === 0) return a;
+  return [mergeShapes(a[0], b[0])];
 }
 
+// Merges two shapes into one that describes both, keeping everything each side
+// can contain. Used to describe a list by all of its items. The order of a and
+// b does not change what the result means.
 export function mergeShapes(
   a: JsonSchemaShape,
   b: JsonSchemaShape,
 ): JsonSchemaShape {
-  // Step 1: both are lists.
-  if (Array.isArray(a) && Array.isArray(b)) {
-    // An empty list tells us nothing about item shape, so it adds nothing.
-    if (a.length === 0) {
-      return b;
-    }
-    if (b.length === 0) {
-      return a;
-    }
-    return [mergeShapes(a[0], b[0])];
-  }
+  const partsA = splitShape(a);
+  const partsB = splitShape(b);
 
-  // Step 2: both are objects.
-  if (isObjectShape(a) && isObjectShape(b)) {
-    const merged: { [key: string]: JsonSchemaShape } = {};
-    const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
-
-    for (const key of keys) {
-      const inA = key in a;
-      const inB = key in b;
-
-      if (inA && inB) {
-        merged[key] = mergeShapes(a[key], b[key]);
-      } else {
-        // The key exists in only one object, so in the list it is
-        // sometimes missing.
-        merged[key] = mergeShapes(inA ? a[key] : b[key], "undefined");
-      }
-    }
-    return merged;
-  }
-
-  // Step 3: both are the same type name.
-  if (typeof a === "string" && a === b) {
-    return a;
-  }
-
-  // Step 4: anything else becomes a union of type names.
-  return joinTypeNames([...typeNames(a), ...typeNames(b)]);
+  return joinShape({
+    names: [...partsA.names, ...partsB.names],
+    // Merge when both sides have one, otherwise keep whichever exists.
+    object:
+      partsA.object && partsB.object
+        ? mergeObjects(partsA.object, partsB.object)
+        : (partsA.object ?? partsB.object),
+    list:
+      partsA.list && partsB.list
+        ? mergeLists(partsA.list, partsB.list)
+        : (partsA.list ?? partsB.list),
+  });
 }
 
 // Infers a simplified type-shape from real API response data.

@@ -2,6 +2,27 @@ import { describe, expect, it } from "vitest";
 import { compareResponses } from "..";
 import { demoProductV1, demoProductV2 } from "../demo-data";
 
+// Found in review: one null or missing author used to hide these breaks.
+describe("compareResponses with an object that is not always there", () => {
+  it("finds a type change when another item's object is null", () => {
+    const result = compareResponses(
+      [{ author: { name: "A" } }, { author: null }],
+      [{ author: { name: 1 } }, { author: null }],
+    );
+    expect(result.verdict).toBe("breaking");
+    expect(result.diffs.map((diff) => diff.path)).toEqual(["$[].author.name"]);
+  });
+
+  it("finds a removed field when another item has no object", () => {
+    const result = compareResponses(
+      [{ author: { name: "A" } }, {}],
+      [{ author: {} }, {}],
+    );
+    expect(result.verdict).toBe("breaking");
+    expect(result.diffs.map((diff) => diff.path)).toEqual(["$[].author.name"]);
+  });
+});
+
 describe("compareResponses", () => {
   it("reports a number -> string change as breaking", () => {
     const result = compareResponses({ price: 89.99 }, { price: "89.99" });

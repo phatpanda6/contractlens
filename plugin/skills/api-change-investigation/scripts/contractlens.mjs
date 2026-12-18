@@ -3,51 +3,75 @@
 // scripts/compare-cli.ts
 import { readFileSync } from "node:fs";
 
-// lib/contractlens/infer-schema.ts
-function isObjectShape(shape) {
-  return typeof shape === "object" && !Array.isArray(shape);
+// lib/contractlens/shape-parts.ts
+function isAnyOfShape(shape) {
+  return typeof shape === "object" && !Array.isArray(shape) && Object.keys(shape).length === 1 && Array.isArray(shape.$anyOf);
 }
-function typeNames(shape) {
+function splitShape(shape) {
+  if (typeof shape === "string") {
+    return { names: shape.split("|") };
+  }
   if (Array.isArray(shape)) {
-    return ["array"];
+    return { names: [], list: shape };
   }
-  if (isObjectShape(shape)) {
-    return ["object"];
+  if (isAnyOfShape(shape)) {
+    const parts = { names: [] };
+    for (const entry of shape.$anyOf) {
+      const entryParts = splitShape(entry);
+      parts.names.push(...entryParts.names);
+      parts.object ??= entryParts.object;
+      parts.list ??= entryParts.list;
+    }
+    return parts;
   }
-  return shape.split("|");
+  return { names: [], object: shape };
 }
-function joinTypeNames(names) {
-  const unique = [...new Set(names)].sort();
-  return unique.join("|");
+function joinShape({
+  names,
+  object,
+  list
+}) {
+  const entries = [];
+  if (names.length > 0) {
+    const union = [...new Set(names)].sort().join("|");
+    entries.push(union);
+  }
+  if (object) entries.push(object);
+  if (list) entries.push(list);
+  return entries.length === 1 ? entries[0] : { $anyOf: entries };
+}
+function shapeKinds({ names, object, list }) {
+  const kinds = [...names];
+  if (object) kinds.push("object");
+  if (list) kinds.push("array");
+  return kinds.sort();
+}
+
+// lib/contractlens/infer-schema.ts
+function mergeObjects(a, b) {
+  const merged = {};
+  const keys = /* @__PURE__ */ new Set([...Object.keys(a), ...Object.keys(b)]);
+  for (const key of keys) {
+    const inA = Object.hasOwn(a, key) ? a[key] : "undefined";
+    const inB = Object.hasOwn(b, key) ? b[key] : "undefined";
+    merged[key] = mergeShapes(inA, inB);
+  }
+  return merged;
+}
+function mergeLists(a, b) {
+  if (a.length === 0) return b;
+  if (b.length === 0) return a;
+  return [mergeShapes(a[0], b[0])];
 }
 function mergeShapes(a, b) {
-  if (Array.isArray(a) && Array.isArray(b)) {
-    if (a.length === 0) {
-      return b;
-    }
-    if (b.length === 0) {
-      return a;
-    }
-    return [mergeShapes(a[0], b[0])];
-  }
-  if (isObjectShape(a) && isObjectShape(b)) {
-    const merged = {};
-    const keys = /* @__PURE__ */ new Set([...Object.keys(a), ...Object.keys(b)]);
-    for (const key of keys) {
-      const inA = key in a;
-      const inB = key in b;
-      if (inA && inB) {
-        merged[key] = mergeShapes(a[key], b[key]);
-      } else {
-        merged[key] = mergeShapes(inA ? a[key] : b[key], "undefined");
-      }
-    }
-    return merged;
-  }
-  if (typeof a === "string" && a === b) {
-    return a;
-  }
-  return joinTypeNames([...typeNames(a), ...typeNames(b)]);
+  const partsA = splitShape(a);
+  const partsB = splitShape(b);
+  return joinShape({
+    names: [...partsA.names, ...partsB.names],
+    // Merge when both sides have one, otherwise keep whichever exists.
+    object: partsA.object && partsB.object ? mergeObjects(partsA.object, partsB.object) : partsA.object ?? partsB.object,
+    list: partsA.list && partsB.list ? mergeLists(partsA.list, partsB.list) : partsA.list ?? partsB.list
+  });
 }
 function inferSchema(value) {
   if (value === null) {
@@ -84,74 +108,57 @@ function inferSchema(value) {
 }
 
 // lib/contractlens/compare-schemas.ts
-function isObjectSchema(schema) {
-  return typeof schema === "object" && !Array.isArray(schema);
-}
-function getSchemaType(schema) {
-  if (Array.isArray(schema)) {
-    return "array";
-  }
-  if (isObjectSchema(schema)) {
-    return "object";
-  }
-  return schema;
-}
 function compareSchemas(expected, actual, currentPath = "") {
   const diffs = [];
-  const expectedType = getSchemaType(expected);
-  const actualType = getSchemaType(actual);
-  if (expectedType !== actualType) {
+  const expectedParts = splitShape(expected);
+  const actualParts = splitShape(actual);
+  const expectedKinds = shapeKinds(expectedParts);
+  const actualKinds = shapeKinds(actualParts);
+  const from = expectedKinds.join("|");
+  const to = actualKinds.join("|");
+  if (from !== to) {
+    const allowsSomethingNew = actualKinds.some(
+      (kind) => !expectedKinds.includes(kind)
+    );
     diffs.push({
       type: "TYPE_CHANGED",
       path: currentPath || "$",
-      severity: "breaking",
-      from: expectedType,
-      to: actualType
+      severity: allowsSomethingNew ? "breaking" : "info",
+      from,
+      to
     });
-    return diffs;
   }
-  if (Array.isArray(expected) && Array.isArray(actual)) {
-    if (expected.length === 0 || actual.length === 0) {
-      return diffs;
-    }
-    const itemPath = currentPath ? `${currentPath}[]` : "$[]";
-    const itemDiffs = compareSchemas(expected[0], actual[0], itemPath);
-    return itemDiffs;
+  if (expectedParts.object && actualParts.object) {
+    diffs.push(
+      ...compareFields(expectedParts.object, actualParts.object, currentPath)
+    );
   }
-  if (typeof expected === "string" && typeof actual === "string") {
-    if (expected !== actual) {
-      diffs.push({
-        type: "TYPE_CHANGED",
-        path: currentPath,
-        severity: "breaking",
-        from: expected,
-        to: actual
-      });
-    }
-    return diffs;
+  if (expectedParts.list?.length && actualParts.list?.length) {
+    const itemPath = `${currentPath || "$"}[]`;
+    diffs.push(
+      ...compareSchemas(expectedParts.list[0], actualParts.list[0], itemPath)
+    );
   }
-  if (isObjectSchema(expected) && isObjectSchema(actual)) {
-    for (const key in expected) {
-      const childPath = currentPath ? `${currentPath}.${key}` : key;
-      if (!(key in actual)) {
-        diffs.push({
-          type: "MISSING_FIELD",
-          path: childPath,
-          severity: "breaking"
-        });
-      } else {
-        diffs.push(...compareSchemas(expected[key], actual[key], childPath));
-      }
+  return diffs;
+}
+function compareFields(expected, actual, currentPath) {
+  const diffs = [];
+  const pathTo = (key) => currentPath ? `${currentPath}.${key}` : key;
+  for (const key of Object.keys(expected)) {
+    if (Object.hasOwn(actual, key)) {
+      diffs.push(...compareSchemas(expected[key], actual[key], pathTo(key)));
+      continue;
     }
-    for (const key in actual) {
-      const childPath = currentPath ? `${currentPath}.${key}` : key;
-      if (!(key in expected)) {
-        diffs.push({
-          type: "NEW_FIELD",
-          path: childPath,
-          severity: "info"
-        });
-      }
+    const wasOptional = splitShape(expected[key]).names.includes("undefined");
+    diffs.push({
+      type: "MISSING_FIELD",
+      path: pathTo(key),
+      severity: wasOptional ? "info" : "breaking"
+    });
+  }
+  for (const key of Object.keys(actual)) {
+    if (!Object.hasOwn(expected, key)) {
+      diffs.push({ type: "NEW_FIELD", path: pathTo(key), severity: "info" });
     }
   }
   return diffs;

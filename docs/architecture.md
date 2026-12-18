@@ -68,7 +68,7 @@ security, predictable behaviour, and implementation complexity.
 
 | Decision | Benefit | Cost |
 | --- | --- | --- |
-| Simplified schema model | Inspecting the first array item keeps schema inference understandable, testable, and predictable for homogeneous collections. | Differences in later items are not represented, so heterogeneous arrays can produce false passes. |
+| Simplified schema model | Merging every list item into one small shape keeps schema inference understandable and testable while still covering items that differ. | The schema knows only what the saved response contained, so a valid but previously unseen `null` or missing field is reported as breaking. |
 | Deterministic PASS/FAIL | The same schemas always produce reproducible results that are straightforward to test, debug, and trust across environments. | The engine cannot interpret business context or make flexible, case-by-case judgements without an explicit rule. |
 | Restricted endpoint fetching | Public HTTPS validation, redirect checks, a five-second timeout, a 1 MiB limit, and JSON-only responses reduce SSRF risk and limit server resource use. | Legitimate APIs may be excluded when they are private, slow, larger than 1 MiB, or return a non-JSON response. |
 | Seeded shared demo | Visitors can try the complete workflow immediately without creating an account or configuring a project. | State is shared between visitors, history is not private, and another visitor can change the endpoint currently shown by the demo. |

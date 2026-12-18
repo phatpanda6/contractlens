@@ -748,7 +748,7 @@ export function Dashboard({
           </span>
           <p>
             PASS means no breaking changes were detected in the shape of the
-            response. For arrays, only the first item is checked.
+            response. Lists are checked using all of their items.
           </p>
         </footer>
       </main>

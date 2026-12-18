@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { inferSchema, mergeShapes } from "../infer-schema";
+import type { JsonSchemaShape } from "../types";
 
 // The rules for merging two shapes. mergeShapes is used to describe a list by
 // all of its items, so each case here is something that can happen when two
@@ -45,9 +46,25 @@ describe("mergeShapes", () => {
     });
   });
 
-  it("records a missing nested object as object|undefined", () => {
+  it("keeps the inner fields of a nested object that is sometimes missing", () => {
     expect(mergeShapes({ author: { name: "string" } }, {})).toEqual({
-      author: "object|undefined",
+      author: { $anyOf: ["undefined", { name: "string" }] },
+    });
+  });
+
+  it("handles field names that every JavaScript object inherits", () => {
+    expect(
+      mergeShapes(
+        { id: "number" },
+        Object.fromEntries<JsonSchemaShape>([
+          ["constructor", "string"],
+          ["toString", "string"],
+        ]),
+      ),
+    ).toEqual({
+      id: "number|undefined",
+      constructor: "string|undefined",
+      toString: "string|undefined",
     });
   });
 
@@ -73,10 +90,25 @@ describe("mergeShapes", () => {
     expect(mergeShapes([], [])).toEqual([]);
   });
 
-  it("turns an object or a list mixed with something else into type names", () => {
-    expect(mergeShapes({ id: "string" }, "null")).toEqual("null|object");
-    expect(mergeShapes(["number"], "null")).toEqual("array|null");
-    expect(mergeShapes({ id: "string" }, ["number"])).toEqual("array|object");
+  it("keeps the inner shape of an object or a list mixed with something else", () => {
+    expect(mergeShapes({ id: "string" }, "null")).toEqual({
+      $anyOf: ["null", { id: "string" }],
+    });
+    expect(mergeShapes(["number"], "null")).toEqual({
+      $anyOf: ["null", ["number"]],
+    });
+    expect(mergeShapes({ id: "string" }, ["number"])).toEqual({
+      $anyOf: [{ id: "string" }, ["number"]],
+    });
+  });
+
+  it("merges into the object and names an $anyOf already has", () => {
+    expect(
+      mergeShapes({ $anyOf: ["null", { id: "string" }] }, { id: "number" }),
+    ).toEqual({ $anyOf: ["null", { id: "number|string" }] });
+    expect(
+      mergeShapes({ $anyOf: ["null", { id: "string" }] }, "undefined"),
+    ).toEqual({ $anyOf: ["null|undefined", { id: "string" }] });
   });
 
   it("gives the same result when a and b are swapped", () => {
@@ -96,6 +128,16 @@ describe("mergeShapes", () => {
     }
   });
 });
+
+// Every possible order of a list of items.
+function orderings(items: unknown[]): unknown[][] {
+  if (items.length < 2) return [items];
+  return items.flatMap((item, index) =>
+    orderings([...items.slice(0, index), ...items.slice(index + 1)]).map(
+      (rest) => [item, ...rest],
+    ),
+  );
+}
 
 // Lists are described by all of their items merged together.
 describe("inferSchema with lists", () => {
@@ -132,7 +174,23 @@ describe("inferSchema with lists", () => {
 
   it("handles a list that contains null", () => {
     expect(inferSchema([1, null])).toEqual(["null|number"]);
-    expect(inferSchema([{ id: "a" }, null])).toEqual(["null|object"]);
+    expect(inferSchema([{ id: "a" }, null])).toEqual([
+      { $anyOf: ["null", { id: "string" }] },
+    ]);
+  });
+
+  it("gives the same result whatever order the items are in", () => {
+    const items = [
+      { a: 1 },
+      { a: "x", b: [1] },
+      null,
+      { b: [] },
+      { a: { c: true } },
+    ];
+    const expected = inferSchema(items);
+    for (const ordering of orderings(items)) {
+      expect(inferSchema(ordering)).toEqual(expected);
+    }
   });
 });
 
