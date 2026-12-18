@@ -11,6 +11,8 @@ type EndpointConfigFormProps = {
   initialUrl: string;
   method: string;
   isHostedDemoMode: boolean;
+  guidance: { label: string; message: string };
+  hasDifferentTarget: boolean;
 };
 
 export function EndpointConfigForm({
@@ -19,6 +21,8 @@ export function EndpointConfigForm({
   initialUrl,
   method,
   isHostedDemoMode,
+  guidance,
+  hasDifferentTarget,
 }: EndpointConfigFormProps) {
   const [name, setName] = useState(initialName);
   const [url, setUrl] = useState(initialUrl);
@@ -104,7 +108,12 @@ export function EndpointConfigForm({
   }
 
   return (
-    <section className="endpoint-card" aria-label="Endpoint configuration">
+    <section
+      id="run-controls"
+      tabIndex={-1}
+      className="endpoint-card"
+      aria-label="Endpoint configuration"
+    >
       <div className="endpoint-toolbar">
         <div className="endpoint-identity">
           <div className="endpoint-name">
@@ -156,9 +165,19 @@ export function EndpointConfigForm({
           />
         </div>
       </div>
-      <p id="endpoint-choice-guidance" className="endpoint-choice-guidance">
-        Choose the response to fetch on your next check. Changing the target
-        does not replace your saved baseline.
+      <p
+        id="endpoint-choice-guidance"
+        role="status"
+        aria-atomic="true"
+        className={`endpoint-choice-guidance${hasDifferentTarget ? " changed-target" : ""}`}
+      >
+        {hasUnsavedChanges ? (
+          "Save your changes before running a check."
+        ) : (
+          <>
+            <strong>{guidance.label}</strong> {guidance.message}
+          </>
+        )}
       </p>
       <div id="endpoint-editor" hidden={!isEditing}>
         <form onSubmit={handleSubmit} className="endpoint-editor">
@@ -226,11 +245,6 @@ export function EndpointConfigForm({
           </div>
         </form>
       </div>
-      {hasUnsavedChanges && (
-        <p className="toolbar-message">
-          Save your changes before running a check.
-        </p>
-      )}
       <p className="sr-only" role="status">
         {isSaving ? "Saving endpoint…" : ""}
       </p>

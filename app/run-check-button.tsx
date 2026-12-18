@@ -41,6 +41,7 @@ export function RunCheckButton({
         onClick={handleRun}
         disabled={disabled || pendingAction !== null}
         aria-busy={isRunning}
+        aria-describedby="endpoint-choice-guidance"
         className="button button-primary"
       >
         {isRunning ? (
