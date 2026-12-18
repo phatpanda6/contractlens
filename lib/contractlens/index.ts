@@ -1,4 +1,5 @@
 export * from "./types";
+export * from "./shape-parts";
 export * from "./infer-schema";
 export * from "./compare-schemas";
 export * from "./format-diff";

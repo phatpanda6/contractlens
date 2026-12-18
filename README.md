@@ -216,8 +216,10 @@ Deterministic code decides what changed and whether a change is breaking. AI nev
 
 ## Known Limitations
 
-- Array schemas use the first item as their representative shape. Empty arrays
-  have no known item shape, and heterogeneous arrays are not fully represented.
+- A list is described by all of its items merged together, so the checker knows
+  only what the saved response contained. If a field is first seen as `null` or
+  missing in a later response, that is reported as breaking even if the API
+  always allowed it. Empty lists have no known item shape.
 - The current UI is centred on the seeded Demo Project and its first endpoint;
   project creation and endpoint selection are not part of this demo yet.
 - The public hosted demo accepts only `/api/demo/products/v1` and
@@ -285,7 +287,8 @@ Next:
 
 ## How this was built
 
-- I wrote the schema engine and the web app myself, using an AI assistant as a mentor for explanations and review.
+- I wrote the first version of the schema engine and the web app myself, using an AI assistant as a mentor for explanations and review.
+- The later engine change that describes lists by all of their items was implemented with Claude Code. I chose how optional and mixed fields are recorded and what counts as breaking.
 - The compare command, the example consumer, the investigation skill, the comparison and this documentation were implemented with Claude Code. Those commits are co-authored by Claude.
 - For that work I made the design decisions and approved each plan before it was built: the four report labels, which demo field goes unused, leaving `title` untested, the rule that only a failing test confirms a break, and publishing the comparison as it came out.
 

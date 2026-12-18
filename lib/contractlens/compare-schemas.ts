@@ -1,99 +1,85 @@
-import type { JsonSchemaShape, SchemaDiff } from "./types";
+import { shapeKinds, splitShape } from "./shape-parts";
+import type { JsonSchemaShape, ObjectShape, SchemaDiff } from "./types";
 
-function isObjectSchema(
-  schema: JsonSchemaShape,
-): schema is { [key: string]: JsonSchemaShape } {
-  // Array schemas are also reported as "object" by typeof, so exclude them explicitly.
-  return typeof schema === "object" && !Array.isArray(schema);
-}
-
-function getSchemaType(schema: JsonSchemaShape): string {
-  if (Array.isArray(schema)) {
-    return "array";
-  }
-
-  if (isObjectSchema(schema)) {
-    return "object";
-  }
-
-  return schema;
-}
-
+// Compares a baseline shape with a later one and lists every difference.
+//
+// One rule decides severity: a change is breaking if the new response can
+// contain a kind of value the old one never could. If it can only contain
+// fewer kinds, it is informational.
 export function compareSchemas(
   expected: JsonSchemaShape,
   actual: JsonSchemaShape,
   currentPath: string = "",
 ): SchemaDiff[] {
   const diffs: SchemaDiff[] = [];
-  const expectedType = getSchemaType(expected);
-  const actualType = getSchemaType(actual);
+  const expectedParts = splitShape(expected);
+  const actualParts = splitShape(actual);
+  const expectedKinds = shapeKinds(expectedParts);
+  const actualKinds = shapeKinds(actualParts);
 
-  // Check if the response is the same type at all
-  if (expectedType !== actualType) {
+  const from = expectedKinds.join("|");
+  const to = actualKinds.join("|");
+
+  if (from !== to) {
+    const allowsSomethingNew = actualKinds.some(
+      (kind) => !expectedKinds.includes(kind),
+    );
     diffs.push({
       type: "TYPE_CHANGED",
       path: currentPath || "$",
-      severity: "breaking",
-      from: expectedType,
-      to: actualType,
+      severity: allowsSomethingNew ? "breaking" : "info",
+      from,
+      to,
     });
-    return diffs;
   }
 
-  // Compare representative item schemas when both schemas are arrays.
-  if (Array.isArray(expected) && Array.isArray(actual)) {
-    // If either array is empty, its item schema is unknown.
-    if (expected.length === 0 || actual.length === 0) {
-      return diffs;
-    }
-
-    const itemPath = currentPath ? `${currentPath}[]` : "$[]";
-
-    const itemDiffs = compareSchemas(expected[0], actual[0], itemPath);
-
-    return itemDiffs;
+  // No early return above: an object that can now be null may also have
+  // changed inside, and both are worth reporting.
+  if (expectedParts.object && actualParts.object) {
+    diffs.push(
+      ...compareFields(expectedParts.object, actualParts.object, currentPath),
+    );
   }
 
-  // Primitive schema changes represent a direct type mismatch at the current path.
-  if (typeof expected === "string" && typeof actual === "string") {
-    if (expected !== actual) {
-      diffs.push({
-        type: "TYPE_CHANGED",
-        path: currentPath,
-        severity: "breaking",
-        from: expected,
-        to: actual,
-      });
-    }
-    return diffs;
+  // If either list is empty, its item shape is unknown, so there is nothing
+  // to compare.
+  if (expectedParts.list?.length && actualParts.list?.length) {
+    const itemPath = `${currentPath || "$"}[]`;
+    diffs.push(
+      ...compareSchemas(expectedParts.list[0], actualParts.list[0], itemPath),
+    );
   }
 
-  // Object schemas capture response-shape drift, such as removed, added, or changed fields.
-  if (isObjectSchema(expected) && isObjectSchema(actual)) {
-    // First pass: detect removed fields and primitive type changes.
-    for (const key in expected) {
-      const childPath = currentPath ? `${currentPath}.${key}` : key;
-      if (!(key in actual)) {
-        diffs.push({
-          type: "MISSING_FIELD",
-          path: childPath,
-          severity: "breaking",
-        });
-      } else {
-        diffs.push(...compareSchemas(expected[key], actual[key], childPath));
-      }
+  return diffs;
+}
+
+// Finds removed, changed and added fields between two objects.
+function compareFields(
+  expected: ObjectShape,
+  actual: ObjectShape,
+  currentPath: string,
+): SchemaDiff[] {
+  const diffs: SchemaDiff[] = [];
+  const pathTo = (key: string) => (currentPath ? `${currentPath}.${key}` : key);
+
+  for (const key of Object.keys(expected)) {
+    if (Object.hasOwn(actual, key)) {
+      diffs.push(...compareSchemas(expected[key], actual[key], pathTo(key)));
+      continue;
     }
 
-    // Second pass: detect fields added by the latest response.
-    for (const key in actual) {
-      const childPath = currentPath ? `${currentPath}.${key}` : key;
-      if (!(key in expected)) {
-        diffs.push({
-          type: "NEW_FIELD",
-          path: childPath,
-          severity: "info",
-        });
-      }
+    // Code already had to cope with a field that was sometimes missing.
+    const wasOptional = splitShape(expected[key]).names.includes("undefined");
+    diffs.push({
+      type: "MISSING_FIELD",
+      path: pathTo(key),
+      severity: wasOptional ? "info" : "breaking",
+    });
+  }
+
+  for (const key of Object.keys(actual)) {
+    if (!Object.hasOwn(expected, key)) {
+      diffs.push({ type: "NEW_FIELD", path: pathTo(key), severity: "info" });
     }
   }
 
