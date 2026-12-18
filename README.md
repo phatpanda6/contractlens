@@ -77,6 +77,16 @@ claude plugin install contractlens@contractlens
 
 Then open your own project in Claude Code and ask it to use the api-change-investigation skill.
 
+To get a newer version later, run these in order, then restart Claude Code:
+
+```bash
+claude plugin marketplace update contractlens
+```
+
+```bash
+claude plugin update contractlens@contractlens
+```
+
 ### What to give it
 
 The skill lives in `plugin/skills/api-change-investigation/`. It also loads when you open this repository in Claude Code. Give it:
