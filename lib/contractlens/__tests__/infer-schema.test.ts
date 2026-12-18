@@ -1,5 +1,140 @@
 import { describe, expect, it } from "vitest";
-import { inferSchema } from "../infer-schema";
+import { inferSchema, mergeShapes } from "../infer-schema";
+
+// The rules for merging two shapes. mergeShapes is used to describe a list by
+// all of its items, so each case here is something that can happen when two
+// items in a list differ.
+describe("mergeShapes", () => {
+  it("keeps a primitive the same when both sides match", () => {
+    expect(mergeShapes("number", "number")).toEqual("number");
+  });
+
+  it("joins two different primitives into a union", () => {
+    expect(mergeShapes("number", "string")).toEqual("number|string");
+  });
+
+  it("writes union parts in alphabetical order whichever side comes first", () => {
+    expect(mergeShapes("string", "number")).toEqual("number|string");
+    expect(mergeShapes("number", "null")).toEqual("null|number");
+  });
+
+  it("adds to an existing union without repeating a part", () => {
+    expect(mergeShapes("number|string", "null")).toEqual("null|number|string");
+    expect(mergeShapes("number|string", "string")).toEqual("number|string");
+    expect(mergeShapes("null|number", "number|string")).toEqual(
+      "null|number|string",
+    );
+  });
+
+  it("keeps every key when merging two objects", () => {
+    expect(mergeShapes({ a: "string" }, { b: "number" })).toEqual({
+      a: "string|undefined",
+      b: "number|undefined",
+    });
+  });
+
+  it("marks a key found in only one object as sometimes missing", () => {
+    expect(
+      mergeShapes({ id: "string", discount: "number" }, { id: "string" }),
+    ).toEqual({ id: "string", discount: "number|undefined" });
+  });
+
+  it("keeps a key that is already sometimes missing as it is", () => {
+    expect(mergeShapes({ d: "number|undefined" }, {})).toEqual({
+      d: "number|undefined",
+    });
+  });
+
+  it("records a missing nested object as object|undefined", () => {
+    expect(mergeShapes({ author: { name: "string" } }, {})).toEqual({
+      author: "object|undefined",
+    });
+  });
+
+  it("merges nested objects field by field", () => {
+    expect(
+      mergeShapes(
+        { user: { name: "string" } },
+        { user: { name: "string", age: "number" } },
+      ),
+    ).toEqual({ user: { name: "string", age: "number|undefined" } });
+  });
+
+  it("merges the items of two lists", () => {
+    expect(mergeShapes(["number"], ["string"])).toEqual(["number|string"]);
+    expect(
+      mergeShapes([{ id: "string" }], [{ id: "string", tag: "string" }]),
+    ).toEqual([{ id: "string", tag: "string|undefined" }]);
+  });
+
+  it("ignores an empty list when merging with a non-empty one", () => {
+    expect(mergeShapes([], ["string"])).toEqual(["string"]);
+    expect(mergeShapes(["string"], [])).toEqual(["string"]);
+    expect(mergeShapes([], [])).toEqual([]);
+  });
+
+  it("turns an object or a list mixed with something else into type names", () => {
+    expect(mergeShapes({ id: "string" }, "null")).toEqual("null|object");
+    expect(mergeShapes(["number"], "null")).toEqual("array|null");
+    expect(mergeShapes({ id: "string" }, ["number"])).toEqual("array|object");
+  });
+
+  it("gives the same result when a and b are swapped", () => {
+    const pairs: [
+      Parameters<typeof mergeShapes>[0],
+      Parameters<typeof mergeShapes>[1],
+    ][] = [
+      ["number", "string"],
+      ["null|number", "string"],
+      [{ id: "string", discount: "number" }, { id: "string" }],
+      [{ id: "string" }, "null"],
+      [[], ["string"]],
+      [[{ a: "number" }], [{ b: "string" }]],
+    ];
+    for (const [a, b] of pairs) {
+      expect(mergeShapes(a, b)).toEqual(mergeShapes(b, a));
+    }
+  });
+});
+
+// Lists are described by all of their items merged together.
+describe("inferSchema with lists", () => {
+  it("describes a list by all of its items, not just the first", () => {
+    const result = inferSchema([
+      { id: "p_1", price: 10 },
+      { id: "p_2", price: "20" },
+    ]);
+    expect(result).toEqual([{ id: "string", price: "number|string" }]);
+  });
+
+  it("marks a field missing from some items as sometimes missing", () => {
+    const result = inferSchema([
+      { title: "Hoodie", discount: 5 },
+      { title: "Cap" },
+    ]);
+    expect(result).toEqual([{ title: "string", discount: "number|undefined" }]);
+  });
+
+  it("finds a change in a later item", () => {
+    const result = inferSchema([
+      { title: "A" },
+      { title: "B" },
+      { title: "C" },
+      { title: 4 },
+    ]);
+    expect(result).toEqual([{ title: "number|string" }]);
+  });
+
+  it("handles a list of lists", () => {
+    expect(inferSchema([[1], ["a"]])).toEqual([["number|string"]]);
+    expect(inferSchema([[], [1]])).toEqual([["number"]]);
+  });
+
+  it("handles a list that contains null", () => {
+    expect(inferSchema([1, null])).toEqual(["null|number"]);
+    expect(inferSchema([{ id: "a" }, null])).toEqual(["null|object"]);
+  });
+});
 
 describe("inferSchema", () => {
   it("returns string for a string value", () => {
@@ -32,7 +167,7 @@ describe("inferSchema", () => {
     expect(result).toEqual([]);
   });
 
-  it("returns the first item schema for an array of primitive values", () => {
+  it("returns the item schema for an array of primitive values", () => {
     const result = inferSchema(["sale", "new"]);
     expect(result).toEqual(["string"]);
   });
@@ -47,13 +182,13 @@ describe("inferSchema", () => {
     expect(result).toEqual({ user: { name: "string" } });
   });
 
-  it("returns the first item schema for an array of objects", () => {
+  it("returns the item schema for an array of objects", () => {
     const result = inferSchema([{ id: "p_123" }]);
     expect(result).toEqual([{ id: "string" }]);
   });
 
-  it("uses the first item schema for heterogeneous arrays", () => {
+  it("records mixed item types as a union", () => {
     const result = inferSchema(["sale", 123, true]);
-    expect(result).toEqual(["string"]);
+    expect(result).toEqual(["boolean|number|string"]);
   });
 });

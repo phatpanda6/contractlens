@@ -4,6 +4,51 @@
 import { readFileSync } from "node:fs";
 
 // lib/contractlens/infer-schema.ts
+function isObjectShape(shape) {
+  return typeof shape === "object" && !Array.isArray(shape);
+}
+function typeNames(shape) {
+  if (Array.isArray(shape)) {
+    return ["array"];
+  }
+  if (isObjectShape(shape)) {
+    return ["object"];
+  }
+  return shape.split("|");
+}
+function joinTypeNames(names) {
+  const unique = [...new Set(names)].sort();
+  return unique.join("|");
+}
+function mergeShapes(a, b) {
+  if (Array.isArray(a) && Array.isArray(b)) {
+    if (a.length === 0) {
+      return b;
+    }
+    if (b.length === 0) {
+      return a;
+    }
+    return [mergeShapes(a[0], b[0])];
+  }
+  if (isObjectShape(a) && isObjectShape(b)) {
+    const merged = {};
+    const keys = /* @__PURE__ */ new Set([...Object.keys(a), ...Object.keys(b)]);
+    for (const key of keys) {
+      const inA = key in a;
+      const inB = key in b;
+      if (inA && inB) {
+        merged[key] = mergeShapes(a[key], b[key]);
+      } else {
+        merged[key] = mergeShapes(inA ? a[key] : b[key], "undefined");
+      }
+    }
+    return merged;
+  }
+  if (typeof a === "string" && a === b) {
+    return a;
+  }
+  return joinTypeNames([...typeNames(a), ...typeNames(b)]);
+}
 function inferSchema(value) {
   if (value === null) {
     return "null";
@@ -12,7 +57,8 @@ function inferSchema(value) {
     if (value.length === 0) {
       return [];
     }
-    return [inferSchema(value[0])];
+    const itemShape = value.map((item) => inferSchema(item)).reduce((merged, shape) => mergeShapes(merged, shape));
+    return [itemShape];
   }
   if (typeof value === "object") {
     const objectValue = value;
