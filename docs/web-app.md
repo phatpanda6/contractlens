@@ -15,17 +15,19 @@ results; live AI explanation requests are available only in local development.
 
 To try the breaking-change workflow:
 
-1. Choose **Original response v1**, then click **Run check**. The version shortcuts save the target; **Edit endpoint** opens the full configuration form.
-2. If the shared demo currently uses a different baseline, click **Accept as new baseline** and run `/v1` again.
-3. Confirm that the latest recorded check is `Pass` with `0 changes found`.
-4. Choose **Changed response v2**, then click **Run check** again.
-5. Confirm that the latest recorded check is `Fail` with `3 changes found`. The detected changes should include:
+1. Check the guidance under **Run check**. The shared demo may already show another visitor's result. Look under **Saved baseline response** for the current baseline version.
+2. Choose the matching version and select **Run check**. Expect a `Pass` with `0 changes found`.
+3. Choose the other version. This saves the target but does not run a check. The guidance identifies which version the previous result belongs to.
+4. Select **Run check**. Expect a `Fail` with `3 changes found`. From v1 to v2 the changes are:
 
    - `price` changed from number to string
    - `title` is missing
    - `name` was added
-6. Click **Accept as new baseline** after reviewing the detected changes.
-7. Confirm that the existing failed check remains in the history, then click **Run check** again. The new check should pass with `0` changes because `/v2` is now the expected contract.
+
+   With a v2 baseline, the same changes appear in reverse.
+
+5. If you intend to change the shared baseline, select **Accept as new baseline**. Reload the page. The result still shows the previous check's `Fail`, but the response is now the saved baseline and the app no longer offers to accept it again.
+6. Select **Run check** to verify the new baseline. The result should be `Pass` with `0` changes. The earlier failure stays in history.
 
 The comparison workspace places detected changes directly above the saved
 baseline and latest recorded response. Use the **Response / Schema** switch to

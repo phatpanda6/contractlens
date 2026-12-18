@@ -8,20 +8,20 @@ export function AcceptBaselineButton({
   endpointId,
   testRunId,
   hasDifferentTarget,
+  isBaseline,
 }: {
   endpointId: string;
   testRunId: string;
   hasDifferentTarget: boolean;
+  isBaseline: boolean;
 }) {
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
   const { pendingAction, hasUnsavedChanges, performAction } =
     useEndpointActions();
   const isAccepting = pendingAction === "accept";
 
   function handleAccept() {
     setError(null);
-    setSuccess(null);
     performAction("accept", async () => {
       try {
         const response = await fetch(`/api/endpoints/${endpointId}/baseline`, {
@@ -30,7 +30,6 @@ export function AcceptBaselineButton({
           body: JSON.stringify({ testRunId }),
         });
         if (!response.ok) throw new Error("The baseline could not be updated");
-        setSuccess("Baseline updated. Run another check to verify it.");
         return await response.json();
       } catch (caughtError) {
         setError(
@@ -41,6 +40,23 @@ export function AcceptBaselineButton({
         return null;
       }
     });
+  }
+
+  if (isBaseline) {
+    return (
+      <div className="accept-bar">
+        <div>
+          <p className="accept-title">Baseline accepted</p>
+          <p>
+            Both panels show the same response because it is now the baseline.
+            Run a new check to see the latest comparison.
+          </p>
+        </div>
+        <a className="button button-secondary" href="#run-controls">
+          Back to check controls
+        </a>
+      </div>
+    );
   }
 
   return (
@@ -61,30 +77,18 @@ export function AcceptBaselineButton({
         type="button"
         onClick={handleAccept}
         disabled={
-          pendingAction !== null ||
-          hasDifferentTarget ||
-          hasUnsavedChanges ||
-          success !== null
+          pendingAction !== null || hasDifferentTarget || hasUnsavedChanges
         }
         aria-busy={isAccepting}
         aria-describedby="accept-explanation"
         className="button button-secondary"
       >
-        <UiIcon name={success ? "check" : "arrow"} />
-        {isAccepting
-          ? "Updating baseline…"
-          : success
-            ? "Baseline accepted"
-            : "Accept as new baseline"}
+        <UiIcon name="arrow" />
+        {isAccepting ? "Updating baseline…" : "Accept as new baseline"}
       </button>
       {error !== null && (
         <p role="alert" className="accept-feedback error-text">
           {error}
-        </p>
-      )}
-      {success !== null && (
-        <p role="status" className="accept-feedback success-text">
-          {success}
         </p>
       )}
     </div>

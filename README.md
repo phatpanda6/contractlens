@@ -9,7 +9,7 @@ ContractLens tells you whether an API response change breaks the code that uses 
 
 A backend can remove a field or turn a number into a string without warning. That can silently break rendering, sorting, formatting, or calculations in the frontend that consumes it. ContractLens compares a saved baseline response with the latest response, reports exactly what changed, and checks whether that change actually breaks your code.
 
-> **Try it in 2 minutes:** [Open the live demo](https://contractlens-iota.vercel.app/) — choose **Original response v1**, click **Run check** for a Pass, then choose **Changed response v2** and click **Run check** for a Fail with 3 changes found.
+> **Try it in 2 minutes:** [Open the live demo](https://contractlens-iota.vercel.app/). Choose the saved baseline version and select **Run check** for a Pass. Switch to the other version and run again for an expected Fail with 3 changes. The shared baseline can be v1 or v2.
 
 ![ContractLens demo — v1 passes, v2 fails with 3 changes found](docs/images/demo.png)
 
@@ -170,10 +170,10 @@ The web app is the hosted demo and a place to inspect saved check history. It ru
 
 To see a breaking change:
 
-1. Choose **Original response v1** and click **Run check**. The result should be `Pass` with `0 changes found`. If the shared demo currently uses a different baseline, click **Accept as new baseline** and run v1 again.
-2. Choose **Changed response v2** and click **Run check**. The result should be `Fail` with `3 changes found`: `price` changed from number to string, `title` is missing, and `name` was added.
-3. Click **Accept as new baseline** after reviewing the changes.
-4. Click **Run check** again. The new check passes with `0` changes, and the earlier failed check stays in the history.
+1. Choose the version shown under **Saved baseline response** and click **Run check**. The result should be `Pass` with `0 changes found`.
+2. Choose the other version and click **Run check**. Expect a `Fail` with three changes. From v1 to v2, `price` changes from number to string, `title` is missing, and `name` is added. With a v2 baseline the changes are reversed.
+3. Optionally, click **Accept as new baseline** after reviewing the changes. This changes the baseline for everyone, not the recorded result.
+4. Click **Run check** again to verify the new baseline. The earlier failed check stays in history.
 
 The full walkthrough and a description of the comparison screen are in [docs/web-app.md](docs/web-app.md).
 

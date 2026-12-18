@@ -113,3 +113,37 @@ export function addExplanationToRun(
     }),
   };
 }
+
+// Acceptance copies these three values from the run. Compare the saved JSON,
+// not object identity or key order: a reload creates fresh objects.
+export function latestResponseIsBaseline(endpoint: DashboardEndpoint): boolean {
+  const run = endpoint.testRuns[0];
+  return (
+    (run?.status === "PASS" || run?.status === "FAIL") &&
+    Array.isArray(run.diff) &&
+    run.diff.length > 0 &&
+    run.targetUrl === endpoint.baselineSourceUrl &&
+    run.detectedSchema != null &&
+    run.responseBody != null &&
+    sameJson(run.detectedSchema, endpoint.baselineSchema) &&
+    sameJson(run.responseBody, endpoint.baselineExample)
+  );
+}
+
+function sameJson(left: unknown, right: unknown): boolean {
+  if (left === right) return true;
+  if (Array.isArray(left) && Array.isArray(right)) {
+    return (
+      left.length === right.length &&
+      left.every((item, index) => sameJson(item, right[index]))
+    );
+  }
+  if (!isRecord(left) || !isRecord(right)) return false;
+  const keys = Object.keys(left);
+  return (
+    keys.length === Object.keys(right).length &&
+    keys.every(
+      (key) => Object.hasOwn(right, key) && sameJson(left[key], right[key]),
+    )
+  );
+}

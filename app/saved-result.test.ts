@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { applySavedResult, addExplanationToRun } from "./saved-result";
+import { checkGuidance } from "./check-guidance";
+import {
+  addExplanationToRun,
+  applySavedResult,
+  latestResponseIsBaseline,
+} from "./saved-result";
 import type { DashboardEndpoint } from "./dashboard-types";
 
 const failedRun = {
@@ -62,6 +67,79 @@ describe("saved dashboard results", () => {
     expect(result.baselineSourceUrl).toBe(failedRun.targetUrl);
     expect(result.testRuns[0].status).toBe("FAIL");
     expect(result.testRuns[0].diff).toEqual(failedRun.diff);
+    expect(latestResponseIsBaseline(result)).toBe(true);
+  });
+
+  it("recognises the saved response after reload, even with a different next target", () => {
+    const reloaded = {
+      ...endpoint,
+      url: "/api/demo/products/v1",
+      baselineSourceUrl: failedRun.targetUrl,
+      baselineExample: { id: 1, price: "10" },
+      baselineSchema: { id: "number", price: "string" },
+      testRuns: [
+        {
+          ...failedRun,
+          responseBody: { price: "10", id: 1 },
+          detectedSchema: { price: "string", id: "number" },
+        },
+      ],
+    };
+    expect(latestResponseIsBaseline(reloaded)).toBe(true);
+    for (const change of [
+      { baselineSourceUrl: endpoint.baselineSourceUrl },
+      { baselineExample: { id: 2, price: "10" } },
+      { baselineSchema: endpoint.baselineSchema },
+    ]) {
+      expect(latestResponseIsBaseline({ ...reloaded, ...change })).toBe(false);
+    }
+  });
+
+  it("does not mistake a matching URL, an error or a clean rerun for acceptance", () => {
+    const sameUrl = { ...endpoint, baselineSourceUrl: failedRun.targetUrl };
+    expect(latestResponseIsBaseline(sameUrl)).toBe(false);
+    expect(latestResponseIsBaseline({ ...sameUrl, testRuns: [] })).toBe(false);
+    const matching = {
+      ...sameUrl,
+      baselineExample: failedRun.responseBody,
+      baselineSchema: failedRun.detectedSchema,
+    };
+    expect(
+      latestResponseIsBaseline({
+        ...matching,
+        testRuns: [{ ...failedRun, status: "ERROR" }],
+      }),
+    ).toBe(false);
+    expect(
+      latestResponseIsBaseline({
+        ...matching,
+        testRuns: [{ ...failedRun, status: "PASS", diff: [] }],
+      }),
+    ).toBe(false);
+  });
+
+  it("recognises accepted informational changes, but respects list order", () => {
+    const run = {
+      ...failedRun,
+      status: "PASS" as const,
+      diff: [{ type: "NEW_FIELD", path: "tags", severity: "info" }],
+      responseBody: { tags: ["a", "b"] },
+      detectedSchema: { tags: ["string"] },
+    };
+    const accepted = {
+      ...endpoint,
+      baselineSourceUrl: run.targetUrl,
+      baselineSchema: run.detectedSchema,
+      baselineExample: { tags: ["a", "b"] },
+      testRuns: [run],
+    };
+    expect(latestResponseIsBaseline(accepted)).toBe(true);
+    expect(
+      latestResponseIsBaseline({
+        ...accepted,
+        baselineExample: { tags: ["b", "a"] },
+      }),
+    ).toBe(false);
   });
 
   it("clears the old source when accepting a legacy run with no recorded target", () => {
@@ -184,5 +262,37 @@ describe("saved dashboard results", () => {
     expect(result.testRuns[0].diff).toEqual(failedRun.diff);
 
     expect(result.testRuns[1].aiExplanation).toBe(null);
+  });
+});
+
+describe("check guidance", () => {
+  it("distinguishes a first capture from the seeded demo", () => {
+    const empty = { ...endpoint, baselineSchema: null, testRuns: [] };
+    expect(checkGuidance(empty, false).label).toBe("Get started");
+    expect(checkGuidance({ ...endpoint, testRuns: [] }, false).message)
+      .toContain("compare v2 with the v1 baseline");
+  });
+
+  it("does not describe errors, unknown targets or external failures as expected", () => {
+    const url = "https://example.com/products";
+    for (const run of [
+      { ...failedRun, status: "ERROR" as const },
+      { ...failedRun, targetUrl: null },
+      { ...failedRun, targetUrl: url },
+    ]) {
+      const item = { ...endpoint, url: run.targetUrl ?? endpoint.url, testRuns: [run] };
+      expect(checkGuidance(item, false).message).not.toContain("expected");
+    }
+  });
+
+  it("prioritises the changed target over rerunning the accepted response", () => {
+    const changed = {
+      ...endpoint,
+      url: "/api/demo/products/v1",
+      baselineSourceUrl: failedRun.targetUrl,
+    };
+    const guidance = checkGuidance(changed, true);
+    expect(guidance.label).toBe("Target changed");
+    expect(guidance.message).toContain("compare v1 with the v2 baseline");
   });
 });

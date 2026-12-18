@@ -170,7 +170,11 @@ h1 { font-size: clamp(2rem, 4.45vw, 4.05rem); line-height: 0.99; letter-spacing:
 .endpoint-name h2 { font-weight: 700; letter-spacing: -0.025em; font-size: 1rem; }
 .method-badge { padding: 0.15rem 0.45rem; border-radius: 0.4rem; background: var(--accent-soft); color: #324ba6; font-size: 0.66rem; font-weight: 800; letter-spacing: 0.06em; }
 .endpoint-address { display: block; margin-top: 0.25rem; color: var(--muted); font-size: 0.78rem; overflow-wrap: anywhere; }
-.endpoint-choice-guidance, .toolbar-message { padding: 0.58rem var(--inset); border-top: 1px solid var(--border); color: var(--muted); font-size: 0.77rem; }
+.endpoint-choice-guidance, .toolbar-message { padding: 0.65rem var(--inset); border-top: 1px solid var(--border); color: var(--muted); font-size: 0.81rem; overflow-wrap: anywhere; }
+.endpoint-choice-guidance { background: #f6f8ff; border-radius: 0 0 var(--radius) var(--radius); color: #374870; }
+.endpoint-choice-guidance strong { margin-right: 0.4rem; color: #263e9a; }
+.endpoint-choice-guidance.changed-target { background: #fff6e8; color: #794813; }
+.changed-target strong { color: inherit; }
 .endpoint-shortcuts, .view-switch { display: flex; align-items: stretch; padding: 0.22rem; gap: 0.2rem; background: #eaf0f9; border: 1px solid #e4eaf4; border-radius: 0.85rem; min-width: 0; }
 .endpoint-shortcuts button, .view-switch span {
   display: flex;
@@ -221,7 +225,6 @@ h1 { font-size: clamp(2rem, 4.45vw, 4.05rem); line-height: 0.99; letter-spacing:
 .field p { margin-top: 0.35rem; font-size: 0.76rem; color: var(--muted); overflow-wrap: anywhere; }
 .editor-actions { align-items: start; padding-top: 1.5rem; }
 .error-text, .changes-heading [role="alert"] { color: #a3273b; }
-.success-text { color: #116648; }
 .shared-notice { display: flex; align-items: start; gap: 0.42rem; margin: -0.18rem 0 0.85rem; padding-inline: 0.28rem; color: var(--muted); font-size: 0.76rem; }
 .shared-notice svg { flex: none; width: 0.94rem; margin-top: 0.04rem; }
 
@@ -266,7 +269,6 @@ h1 { font-size: clamp(2rem, 4.45vw, 4.05rem); line-height: 0.99; letter-spacing:
 .result-metadata time { display: inline-flex; align-items: center; gap: 0.32rem; font-variant-numeric: tabular-nums; }
 .result-metadata svg { width: 0.85rem; }
 .target-warning { display: flex; gap: 0.55rem; align-items: start; margin: 0.85rem var(--inset) 0; padding: 0.7rem 0.82rem; background: #fff6e8; border: 1px solid #ecd8b7; color: #794813; border-radius: 0.7rem; font-size: 0.8rem; overflow-wrap: anywhere; }
-.target-warning svg { flex: none; width: 1rem; }
 .changes-section, .response-section { padding: 0.95rem var(--inset); }
 .changes-heading, .section-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 0.45rem 0.8rem; margin-bottom: 0.65rem; }
 .changes-heading h3, .section-toolbar h2, .section-toolbar h3 { display: flex; align-items: center; gap: 0.5rem; font-size: 1.08rem; font-weight: 720; letter-spacing: -0.025em; }

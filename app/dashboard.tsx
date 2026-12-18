@@ -4,13 +4,18 @@ import { formatDiff, type SchemaDiff } from "@/lib/contractlens";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { EndpointConfigForm } from "./endpoint-config-form";
+import { checkGuidance } from "./check-guidance";
 import { AcceptBaselineButton } from "./accept-baseline-button";
 import { AiExplanation, type ExplanationStatus } from "./ai-explanation";
 import {
   EndpointActionsProvider,
   type EndpointAction,
 } from "./endpoint-actions";
-import { addExplanationToRun, applySavedResult } from "./saved-result";
+import {
+  addExplanationToRun,
+  applySavedResult,
+  latestResponseIsBaseline,
+} from "./saved-result";
 import { ResponseView } from "./response-view";
 import { JsonPanel } from "./json-panel";
 import { UiIcon } from "./ui-icon";
@@ -218,6 +223,9 @@ export function Dashboard({
       : null;
 
   const latestDiffCount = latestDiffs === null ? null : latestDiffs.length;
+  const isBaseline =
+    latestDiffs !== null && latestResponseIsBaseline(activeEndpoint);
+  const isHistorical = hasDifferentTarget || isBaseline;
 
   const breakingChangeCount =
     latestDiffs === null
@@ -249,7 +257,7 @@ export function Dashboard({
           message: formatDiff([diff])[0],
         }));
 
-  const resultTitle =
+  const recordedTitle =
     latestRun === null
       ? "Ready for your first check"
       : latestRun.status === "FAIL"
@@ -259,8 +267,14 @@ export function Dashboard({
           : latestRun.status === "BASELINE_CREATED"
             ? "Your baseline is ready"
             : "The check could not complete";
-  const resultTone =
-    latestRun?.status === "FAIL"
+  const resultTitle = isBaseline
+    ? "This check used the previous baseline"
+    : hasDifferentTarget
+      ? "This check used a different endpoint"
+      : recordedTitle;
+  const resultTone = isHistorical
+    ? "neutral"
+    : latestRun?.status === "FAIL"
       ? "fail"
       : latestRun?.status === "PASS"
         ? "pass"
@@ -359,6 +373,8 @@ export function Dashboard({
             initialUrl={activeEndpoint.url}
             method={activeEndpoint.method}
             isHostedDemoMode={isHostedDemoMode}
+            guidance={checkGuidance(activeEndpoint, isBaseline)}
+            hasDifferentTarget={hasDifferentTarget}
           />
 
           {isHostedDemoMode && (
@@ -394,7 +410,9 @@ export function Dashboard({
                   />
                 </span>
                 <div>
-                  <p className="eyebrow">Latest recorded check</p>
+                  <p className="eyebrow">
+                    {isHistorical ? "Previous result" : "Latest recorded check"}
+                  </p>
                   <h2 id="comparison-heading">{resultTitle}</h2>
                   {breakingChangeCount !== null &&
                   informationalChangeCount !== null ? (
@@ -416,7 +434,9 @@ export function Dashboard({
                         ? "Future checks will compare against this saved response."
                         : latestRun?.status === "ERROR"
                           ? "Resolve the error below, then run another check."
-                          : "Run a check to compare a live response with your saved baseline."}
+                          : activeEndpoint.baselineSchema === null
+                            ? "Run a check to save your first baseline."
+                            : "Run a check to compare a live response with your saved baseline."}
                     </p>
                   )}
                 </div>
@@ -440,17 +460,6 @@ export function Dashboard({
                   {melbourneDateTimeFormatter.format(latestRun.createdAt)}
                 </time>
               </div>
-            )}
-
-            {hasDifferentTarget && (
-              <p role="status" className="target-warning">
-                <UiIcon name="info" />
-                <span>
-                  This result was recorded for <code>{latestRunTargetUrl}</code>
-                  . The current target is <code>{activeEndpoint.url}</code>. Run
-                  a new check to update the result.
-                </span>
-              </p>
             )}
 
             <section
@@ -478,10 +487,8 @@ export function Dashboard({
                       : unavailableReason === "Result unavailable"
                         ? "The saved comparison could not be read. Run a new check."
                         : latestRun?.status === "BASELINE_CREATED"
-                          ? "Baseline captured. Choose the changed response and run a check to see the difference."
-                          : isHostedDemoMode
-                            ? "Start with the original response to establish a baseline, then try the changed response."
-                            : "Run a check to capture a baseline from your endpoint."}
+                          ? "Baseline captured. The next check will show any differences."
+                          : "Field and type changes will appear here after a comparison."}
                   </p>
                 </div>
               ) : latestChanges.length === 0 ? (
@@ -628,6 +635,7 @@ export function Dashboard({
                   endpointId={activeEndpoint.id}
                   testRunId={latestRun.id}
                   hasDifferentTarget={hasDifferentTarget}
+                  isBaseline={isBaseline}
                 />
               )}
           </section>
@@ -700,27 +708,25 @@ export function Dashboard({
           </summary>
           <div className="how-it-works-body">
             <div>
-              <b>01 / Establish your baseline</b>
+              <b>01 / Check the baseline</b>
               {isHostedDemoMode ? (
                 <p>
-                  Choose Original response v1 and run a check. If this shared
-                  demo has a different baseline, review and accept v1, then
-                  check again.
+                  Look at the saved baseline below the table. Choose the same
+                  version (v1 or v2) and select Run check to see a match.
                 </p>
               ) : (
                 <p>
-                  Enter a public HTTPS JSON endpoint, or use Original response
-                  v1 as a practice example, then run the first check to capture
-                  its baseline.
+                  Run a check against the saved baseline. If there is no
+                  baseline yet, the first successful check creates one.
                 </p>
               )}
             </div>
             <div>
-              <b>02 / See what breaks</b>
+              <b>02 / See what changed</b>
               {isHostedDemoMode ? (
                 <p>
-                  Choose Changed response v2 and run a check. Inspect removed
-                  fields, added fields, and type changes alongside the response.
+                  Choose the other version and run again. A Fail is expected:
+                  the response shape changed. Review the fields below the result.
                 </p>
               ) : (
                 <p>
