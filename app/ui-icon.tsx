@@ -2,6 +2,14 @@ import type { SVGProps } from "react";
 
 type IconName =
   | "lens"
+  | "copy"
+  | "book"
+  | "terminal"
+  | "external"
+  | "minus"
+  | "plus"
+  | "change"
+  | "alert"
   | "play"
   | "check"
   | "close"
@@ -13,8 +21,15 @@ type IconName =
   | "info"
   | "github";
 
-const paths: Record<IconName, string> = {
-  lens: "M10.5 3a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15ZM16 16l5 5M7 8l-2 2.5L7 13m7-5 2 2.5-2 2.5m-3-6-1 7",
+const paths: Record<Exclude<IconName, "lens">, string> = {
+  copy: "M9 9h11v12H9zM15 6V3H4v12h2",
+  book: "M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14",
+  terminal: "m4 6 6 6-6 6m9 0h7",
+  external: "M6 18 18 6M7 6h11v11",
+  minus: "M5 12h14",
+  plus: "M5 12h14M12 5v14",
+  change: "m7 4-4 4 4 4M3 8h15M17 12l4 4-4 4m4-4H6",
+  alert: "M12 3 1.8 20.5h20.4L12 3Zm0 6.5v4m0 3.3v.1",
   play: "m8 5 11 7-11 7V5Z",
   check: "m5 12 4 4L19 6",
   close: "m6 6 12 12M6 18 18 6",
@@ -32,6 +47,18 @@ export function UiIcon({
   name,
   ...props
 }: SVGProps<SVGSVGElement> & { name: IconName }) {
+  if (name === "lens") {
+    return (
+      <svg viewBox="0 0 36 36" fill="none" aria-hidden="true" {...props}>
+        <path
+          d="M18 3C10 3 6 11 2 18c4 7 8 15 16 15s12-8 16-15C30 11 26 3 18 3Z"
+          fill="currentColor"
+        />
+        <path d="M18 8 9 18l9 10 9-10Z" fill="white" />
+        <circle cx="18" cy="18" r="4.6" fill="currentColor" />
+      </svg>
+    );
+  }
   return (
     <svg
       width="18"

@@ -30,10 +30,16 @@ To try the breaking-change workflow:
 6. Select **Run check** to verify the new baseline. The result should be `Pass` with `0` changes. The earlier failure stays in history.
 
 The comparison workspace places detected changes directly above the saved
-baseline and latest recorded response. Use the **Response / Schema** switch to
-inspect either view. On smaller screens, changes become stacked cards and the
-response panels stack vertically. Long JSON scrolls within each panel; previews
-are limited to 200 lines and 2,000 characters per line.
+baseline and latest recorded response. Recent checks appear beside the result
+on wide screens and below it on smaller screens. Use the **Response / Schema**
+switch to inspect either view. The JSON panels mark changed top-level fields
+with minus (baseline) and plus (latest). These are before/after markers, not
+severity labels. Use the table for nested paths, list changes and schema impact.
+After acceptance the panels match, so the markers disappear.
+
+On smaller screens, changes and response panels stack vertically. Long JSON
+scrolls within each panel; previews are limited to 200 lines and 2,000 characters
+per line. The copy button copies the full JSON for the selected view.
 
 Response and schema panels show the baseline source URL and the latest checked
 URL separately. Selecting v1 or v2 changes the next check target, not the saved
