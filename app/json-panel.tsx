@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { jsonEvidence } from "./json-evidence";
 import type { SchemaDiff } from "@/lib/contractlens";
 import { UiIcon } from "./ui-icon";
 
@@ -26,6 +27,8 @@ function highlightLine(line: string) {
 
 export function JsonPanel({
   title,
+  selected,
+  schema = false,
   diffs,
   side,
   value,
@@ -34,6 +37,8 @@ export function JsonPanel({
   emptyMessage,
 }: {
   title: string;
+  selected: SchemaDiff | null;
+  schema?: boolean;
   diffs: SchemaDiff[] | null;
   side: "baseline" | "latest";
   value: unknown;
@@ -41,8 +46,10 @@ export function JsonPanel({
   sourceLabel: string;
   emptyMessage: string;
 }) {
-  const json = value === null ? "" : (JSON.stringify(value, null, 2) ?? "");
-  const lines = json.split("\n");
+  const { json, lines, paths } = useMemo(
+    () => jsonEvidence(value, schema),
+    [value, schema],
+  );
   const [copy, setCopy] = useState<{ json: string; status: string } | null>(
     null,
   );
@@ -61,26 +68,35 @@ export function JsonPanel({
     }
   }
 
-  // Only mark unambiguous top-level keys. Bare key names inside nested
-  // objects and individual list items are not schema paths.
-  const marks = new Map<string, string>();
-  for (const diff of diffs ?? []) {
-    if (!diff.path || diff.path === "$" || /[.\[\]]/.test(diff.path)) continue;
-    if (side === "baseline" && diff.type !== "NEW_FIELD") {
-      marks.set(JSON.stringify(diff.path), "removed");
-    }
-    if (side === "latest" && diff.type !== "MISSING_FIELD") {
-      marks.set(JSON.stringify(diff.path), "added");
-    }
+  const absentType = side === "baseline" ? "NEW_FIELD" : "MISSING_FIELD";
+  const marks = new Set<number>();
+  for (const diff of selected ? [selected] : (diffs ?? [])) {
+    if (diff.type === absentType) continue;
+    for (const index of paths.get(diff.path) ?? []) marks.add(index);
   }
-  const isTruncated =
-    lines.length > 200 || lines.some((line) => line.length > 2000);
+
+  const first = selected ? marks.values().next().value : undefined;
+  const start =
+    first === undefined
+      ? 0
+      : Math.max(0, Math.min(first - 10, lines.length - 200));
+  const preview = lines.slice(start, start + 200);
+  const clipped = preview.some((line) => line.length > 2000);
+  const codeBox = useRef<HTMLPreElement>(null);
+  useEffect(() => {
+    const box = codeBox.current;
+    if (!box) return;
+    const match = box.querySelector<HTMLElement>("[data-change]");
+    box.scrollTop =
+      selected && match ? match.offsetTop - box.clientHeight / 3 : 0;
+    box.scrollLeft = 0;
+  }, [selected, schema, value]);
 
   return (
     <section className="json-panel" aria-label={title}>
       <div className="json-header">
         <h4>{title}</h4>
-        {json && (
+        {value !== null && (
           <button
             type="button"
             onClick={copyJson}
@@ -101,14 +117,33 @@ export function JsonPanel({
           "Source not recorded"
         )}
       </p>
+      {selected && (
+        <p className="match-note">
+          {selected.type === absentType
+            ? side === "baseline"
+              ? "Not present in the baseline"
+              : "Not present in the latest check"
+            : first === undefined || value === null
+              ? "No unambiguous match in this view"
+              : `Line ${first + 1}${marks.size > 1 ? ` · ${marks.size} occurrences` : ""}`}
+        </p>
+      )}
       {value === null ? (
         <p className="json-empty">{emptyMessage}</p>
       ) : (
-        <pre tabIndex={0} aria-label={`${title} JSON`}>
+        <pre
+          ref={codeBox}
+          tabIndex={0}
+          aria-label={`${title} JSON`}
+          style={{ counterReset: `line ${start}` }}
+        >
           <code>
-            {lines.slice(0, 200).map((line, index) => {
-              const key = /^  ("(?:\\.|[^"\\])*"):/.exec(line)?.[1];
-              const mark = key && marks.get(key);
+            {preview.map((line, index) => {
+              const mark = marks.has(start + index)
+                ? side === "baseline"
+                  ? "removed"
+                  : "added"
+                : undefined;
               return (
                 <span className="json-line" data-change={mark} key={index}>
                   {highlightLine(line.slice(0, 2000))}
@@ -118,10 +153,11 @@ export function JsonPanel({
           </code>
         </pre>
       )}
-      {isTruncated && (
+      {(lines.length > 200 || clipped) && (
         <p className="json-preview-note">
-          Preview limited to 200 lines and 2,000 characters per line. The
-          complete response is preserved in the saved check.
+          Showing lines {start + 1}–{start + preview.length} of {lines.length}.
+          {clipped && " Long lines cut at 2,000 characters."} Copy for full
+          JSON.
         </p>
       )}
     </section>

@@ -1,6 +1,59 @@
 import { test, expect } from "@playwright/test";
+import { compareResponses } from "../lib/contractlens/compare-responses";
+import { inferSchema } from "../lib/contractlens/infer-schema";
 
 test.describe.configure({ mode: "serial" });
+
+test("focuses nested list paths beyond the preview and clears on a new check", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const shared = { price: 1, padding: Array(230).fill(0) };
+  const baseline = { ...shared, items: [{ price: 2 }, { price: 3 }] };
+  const latest = { ...shared, items: [{ price: "2" }, { price: 3 }] };
+  let counter = 0;
+  await page.route("**/api/endpoints/*/run", async (route) => {
+    const id = route.request().url().split("/").at(-2);
+    const targetUrl = "/api/demo/products/v1";
+    await route.fulfill({
+      json: {
+        endpoint: {
+          id,
+          baselineExample: baseline,
+          baselineSchema: inferSchema(baseline),
+          baselineSourceUrl: targetUrl,
+        },
+        testRun: {
+          id: "nested-" + ++counter,
+          createdAt: new Date().toISOString(),
+          status: "FAIL",
+          targetUrl,
+          responseBody: latest,
+          detectedSchema: inferSchema(latest),
+          diff: compareResponses(baseline, latest).diffs,
+        },
+      },
+    });
+  });
+  const run = page.getByRole("button", { name: "Run check", exact: true });
+  await run.click();
+  const inspect = page.getByRole("button", { name: "Inspect items[].price" });
+  await inspect.click();
+  const matches = page.locator(".json-line[data-change]");
+  await expect(matches).toHaveCount(4);
+  await expect(matches.first()).toBeInViewport();
+  await expect(matches.first()).toContainText('"price": 2');
+  await expect(page.locator(".match-note").first()).toContainText(
+    "2 occurrences",
+  );
+  await page.getByRole("radio", { name: "Response" }).press("ArrowRight");
+  await expect(matches).toHaveCount(2);
+  await expect(matches.last()).toContainText("number|string");
+  await run.click();
+  await expect(inspect).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator(".inspection")).toHaveCount(0);
+});
 
 test("loads the ContractLens dashboard", async ({ page }) => {
   await page.goto("/");
@@ -32,9 +85,7 @@ test("requires endpoint changes to be saved before running a check", async ({
     exact: true,
   });
   await expect(runButton).toBeDisabled();
-  await expect(
-    page.getByRole("button", { name: "Changed response v2" }),
-  ).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Version 2" })).toBeDisabled();
   const unsavedMessage = page.getByText(
     "Save your changes before running a check.",
   );
@@ -64,6 +115,10 @@ test("keeps recorded targets truthful through edits, reload, baseline acceptance
   const guidance = page
     .getByRole("region", { name: "Endpoint configuration" })
     .locator("#endpoint-choice-guidance");
+  const baselineTag = page
+    .locator(".endpoint-shortcuts button")
+    .filter({ hasText: "Baseline" });
+  await expect(baselineTag).toContainText("Version 1");
   const warning = guidance.filter({ hasText: "Target changed" });
 
   await runButton.click();
@@ -84,11 +139,12 @@ test("keeps recorded targets truthful through edits, reload, baseline acceptance
   );
 
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole("button", { name: "Changed response v2" }).click();
+  await page.getByRole("button", { name: "Version 2" }).click();
   await expect(runButton).toBeEnabled();
-  await expect(
-    page.getByRole("button", { name: "Changed response v2" }),
-  ).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Version 2" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   await expect(baselineSource).toHaveText(
     "Captured from /api/demo/products/v1",
   );
@@ -96,6 +152,7 @@ test("keeps recorded targets truthful through edits, reload, baseline acceptance
   await expect(warning).toContainText(
     "The result below is for v1. Select Run check to compare v2 with the v1 baseline.",
   );
+  await expect(baselineTag).toHaveAttribute("aria-pressed", "false");
   await expect(warning).toBeInViewport({ ratio: 1 });
   await expect(
     result.getByRole("heading", {
@@ -142,10 +199,28 @@ test("keeps recorded targets truthful through edits, reload, baseline acceptance
   const newPrice = after.filter({ hasText: '"price":' });
   await expect(oldPrice).toContainText('"price": 89.99');
   await expect(newPrice).toContainText('"price": "89.99"');
+  const inspectPrice = changes.getByRole("button", { name: "Inspect price" });
+  await inspectPrice.press("Enter");
+  await expect(page.locator("#response-heading")).toBeFocused();
+  await expect(before).toHaveCount(1);
+  await expect(after).toHaveCount(1);
   await page.getByRole("radio", { name: "Response" }).focus();
   await page.keyboard.press("ArrowRight");
   await expect(oldPrice).toContainText('"price": "number"');
   await expect(newPrice).toContainText('"price": "string"');
+  await expect(inspectPrice).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
+  await expect(inspectPrice).toBeFocused();
+  await expect(before).toHaveCount(2);
+  await changes.getByRole("button", { name: "Inspect title" }).click();
+  await expect(after).toHaveCount(0);
+  await expect(
+    result.getByText("Not present in the latest check"),
+  ).toBeVisible();
+  await result.getByRole("button", { name: "Clear focus" }).click();
+  await changes.getByRole("button", { name: "Inspect name" }).click();
+  await expect(before).toHaveCount(0);
+  await expect(result.getByText("Not present in the baseline")).toBeVisible();
 
   await page.reload();
   await expect(result.getByText("Fail", { exact: true })).toBeVisible();
@@ -157,14 +232,19 @@ test("keeps recorded targets truthful through edits, reload, baseline acceptance
   await expect(latestSource).toHaveText("Checked /api/demo/products/v2");
 
   // A stale result must not be accepted while looking at a different target.
-  await page.getByRole("button", { name: "Original response v1" }).click();
+  await page.getByRole("button", { name: "Version 1" }).click();
   await expect(warning).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Accept as new baseline" }),
   ).toBeDisabled();
-  await page.getByRole("button", { name: "Changed response v2" }).click();
+  await page.getByRole("button", { name: "Version 2" }).click();
   await expect(warning).toBeHidden();
+  await inspectPrice.click();
   await page.getByRole("button", { name: "Accept as new baseline" }).click();
+  await expect(inspectPrice).toHaveCount(0);
+  await expect(result.getByRole("button", { name: "Clear focus" })).toHaveCount(
+    0,
+  );
   await expect(guidance).toContainText("Run another check to verify it.");
   await expect(result.locator("[data-change]")).toHaveCount(0);
   await expect(result.getByText("Fail", { exact: true })).toBeVisible();
@@ -180,6 +260,7 @@ test("keeps recorded targets truthful through edits, reload, baseline acceptance
     "Captured from /api/demo/products/v2",
   );
   await expect(guidance).toContainText("Baseline updated");
+  await expect(baselineTag).toContainText("Version 2");
   await expect(result.getByText("Fail", { exact: true })).toBeVisible();
   await expect(
     result.getByRole("heading", {
@@ -280,9 +361,7 @@ test("coordinates controls during a slow check and recovers from a failed reques
   await expect(
     page.getByRole("button", { name: "Edit endpoint" }),
   ).toBeDisabled();
-  await expect(
-    page.getByRole("button", { name: "Original response v1" }),
-  ).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Version 1" })).toBeDisabled();
   releaseRequest();
   await expect(page.getByRole("main").getByRole("alert")).toHaveText(
     "The endpoint check could not be completed. Please try again.",
