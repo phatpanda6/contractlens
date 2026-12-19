@@ -79,7 +79,9 @@ test("keeps recorded targets truthful through edits, reload, baseline acceptance
   const latestSource = page
     .getByRole("region", { name: "Latest checked response", exact: true })
     .locator(".json-source");
-  await expect(baselineSource).toHaveText("Captured from /api/demo/products/v1");
+  await expect(baselineSource).toHaveText(
+    "Captured from /api/demo/products/v1",
+  );
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "Changed response v2" }).click();
@@ -87,14 +89,18 @@ test("keeps recorded targets truthful through edits, reload, baseline acceptance
   await expect(
     page.getByRole("button", { name: "Changed response v2" }),
   ).toHaveAttribute("aria-pressed", "true");
-  await expect(baselineSource).toHaveText("Captured from /api/demo/products/v1");
+  await expect(baselineSource).toHaveText(
+    "Captured from /api/demo/products/v1",
+  );
   await expect(latestSource).toHaveText("Checked /api/demo/products/v1");
   await expect(warning).toContainText(
     "The result below is for v1. Select Run check to compare v2 with the v1 baseline.",
   );
   await expect(warning).toBeInViewport({ ratio: 1 });
   await expect(
-    result.getByRole("heading", { name: "This check used a different endpoint" }),
+    result.getByRole("heading", {
+      name: "This check used a different endpoint",
+    }),
   ).toBeVisible();
   await expect(result.getByText("Pass", { exact: true })).toBeVisible();
 
@@ -105,7 +111,9 @@ test("keeps recorded targets truthful through edits, reload, baseline acceptance
   await expect(result.getByText("Fail", { exact: true })).toBeVisible();
   await expect(warning).toBeHidden();
   await expect(guidance).toContainText("This failure is expected.");
-  await expect(baselineSource).toHaveText("Captured from /api/demo/products/v1");
+  await expect(baselineSource).toHaveText(
+    "Captured from /api/demo/products/v1",
+  );
   await expect(latestSource).toHaveText("Checked /api/demo/products/v2");
   await expect(result.locator(".result-metadata")).toContainText(
     "/api/demo/products/v2",
@@ -122,12 +130,30 @@ test("keeps recorded targets truthful through edits, reload, baseline acceptance
   await expect(
     changes.getByRole("row", { name: /name.*Absent.*Added.*Informational/ }),
   ).toBeVisible();
+  await expect(changes.getByRole("row")).toHaveCount(4);
+  await expect(changes.getByRole("row").last()).toBeInViewport({ ratio: 1 });
+  const before = result.locator('[data-change="removed"]');
+  const after = result.locator('[data-change="added"]');
+  await expect(before).toHaveCount(2);
+  await expect(after).toHaveCount(2);
+  await expect(before.filter({ hasText: '"title":' })).toBeVisible();
+  await expect(after.filter({ hasText: '"name":' })).toBeVisible();
+  const oldPrice = before.filter({ hasText: '"price":' });
+  const newPrice = after.filter({ hasText: '"price":' });
+  await expect(oldPrice).toContainText('"price": 89.99');
+  await expect(newPrice).toContainText('"price": "89.99"');
+  await page.getByRole("radio", { name: "Response" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(oldPrice).toContainText('"price": "number"');
+  await expect(newPrice).toContainText('"price": "string"');
 
   await page.reload();
   await expect(result.getByText("Fail", { exact: true })).toBeVisible();
   await expect(history.nth(0).getByText("Fail", { exact: true })).toBeVisible();
 
-  await expect(baselineSource).toHaveText("Captured from /api/demo/products/v1");
+  await expect(baselineSource).toHaveText(
+    "Captured from /api/demo/products/v1",
+  );
   await expect(latestSource).toHaveText("Checked /api/demo/products/v2");
 
   // A stale result must not be accepted while looking at a different target.
@@ -140,18 +166,25 @@ test("keeps recorded targets truthful through edits, reload, baseline acceptance
   await expect(warning).toBeHidden();
   await page.getByRole("button", { name: "Accept as new baseline" }).click();
   await expect(guidance).toContainText("Run another check to verify it.");
+  await expect(result.locator("[data-change]")).toHaveCount(0);
   await expect(result.getByText("Fail", { exact: true })).toBeVisible();
   await expect(
     page.getByRole("region", { name: "Saved baseline response", exact: true }),
   ).toContainText('"name"');
 
-  await expect(baselineSource).toHaveText("Captured from /api/demo/products/v2");
+  await expect(baselineSource).toHaveText(
+    "Captured from /api/demo/products/v2",
+  );
   await page.reload();
-  await expect(baselineSource).toHaveText("Captured from /api/demo/products/v2");
+  await expect(baselineSource).toHaveText(
+    "Captured from /api/demo/products/v2",
+  );
   await expect(guidance).toContainText("Baseline updated");
   await expect(result.getByText("Fail", { exact: true })).toBeVisible();
   await expect(
-    result.getByRole("heading", { name: "This check used the previous baseline" }),
+    result.getByRole("heading", {
+      name: "This check used the previous baseline",
+    }),
   ).toBeVisible();
   await expect(result.getByText("Baseline accepted")).toBeVisible();
   await expect(
@@ -162,6 +195,8 @@ test("keeps recorded targets truthful through edits, reload, baseline acceptance
   await expect(runButton).toBeInViewport();
   await runButton.click();
   await expect(result.getByText("Pass", { exact: true })).toBeVisible();
+  await expect(result.locator(".result-header")).toHaveCount(1);
+  await expect(result.getByText("Fail", { exact: true })).toHaveCount(0);
   await expect(guidance).toContainText("Choose v1 and select Run check");
   await expect(result.getByText("Baseline accepted")).toBeHidden();
   await expect(
@@ -172,6 +207,34 @@ test("keeps recorded targets truthful through edits, reload, baseline acceptance
   ).toBeVisible();
   await expect(history.nth(0).getByText("Pass", { exact: true })).toBeVisible();
   await expect(history.nth(1).getByText("Fail", { exact: true })).toBeVisible();
+});
+
+test("copies JSON for the selected view without copying line numbers", async ({
+  page,
+}) => {
+  // Keep the test away from the system clipboard.
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: async (text: string) =>
+          sessionStorage.setItem("copied", text),
+      },
+    });
+  });
+  await page.goto("/");
+  for (const view of ["Response", "Schema"]) {
+    await page.getByRole("radio", { name: view }).focus();
+    await page.keyboard.press("Space");
+    const copy = page.getByRole("button", {
+      name: `Copy Saved baseline ${view.toLowerCase()} JSON`,
+    });
+    await copy.click();
+    await expect(copy).toContainText("Copied");
+    const json = await page.evaluate(() => sessionStorage.getItem("copied"));
+    expect(JSON.parse(json!).price).toBe(
+      view === "Response" ? "89.99" : "string",
+    );
+  }
 });
 
 test("shows the server validation message when endpoint save is rejected", async ({

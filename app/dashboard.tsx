@@ -17,6 +17,7 @@ import {
   latestResponseIsBaseline,
 } from "./saved-result";
 import { ResponseView } from "./response-view";
+import { Signal } from "./signal";
 import { JsonPanel } from "./json-panel";
 import { UiIcon } from "./ui-icon";
 import type { DashboardProject } from "./dashboard-types";
@@ -140,7 +141,8 @@ export function Dashboard({
       latestRun?.status !== "FAIL" ||
       explanation ||
       isExplaining
-    ) return;
+    )
+      return;
     const runId = latestRun.id;
     setExplanationRequest({ runId, status: "generating" });
     try {
@@ -261,9 +263,9 @@ export function Dashboard({
     latestRun === null
       ? "Ready for your first check"
       : latestRun.status === "FAIL"
-        ? "Breaking changes detected"
+        ? "Breaking schema changes"
         : latestRun.status === "PASS"
-          ? "No breaking changes detected"
+          ? "No breaking changes"
           : latestRun.status === "BASELINE_CREATED"
             ? "Your baseline is ready"
             : "The check could not complete";
@@ -281,6 +283,10 @@ export function Dashboard({
         : latestRun?.status === "ERROR"
           ? "error"
           : "neutral";
+
+  // The table describes the recorded check. Once accepted, the current
+  // baseline and latest panels match and must not show those old changes.
+  const panelDiffs = isBaseline ? null : latestDiffs;
 
   return (
     <div className="app-shell">
@@ -305,11 +311,25 @@ export function Dashboard({
             {isHostedDemoMode ? "Live demo" : "Workspace"}
           </span>
           <nav aria-label="Main navigation">
-            <a href="#history-heading" className="history-link">History</a>
+            <a
+              href="#how-it-works"
+              aria-label="How it works"
+              onClick={() => {
+                if (guideRef.current) guideRef.current.open = true;
+              }}
+            >
+              <UiIcon name="book" />
+              <span>How it works</span>
+            </a>
+            <a href="#history-heading" aria-label="History">
+              <UiIcon name="clock" />
+              <span>History</span>
+            </a>
             <a
               href="https://github.com/phatpanda6/contractlens"
               target="_blank"
               rel="noreferrer"
+              className="source-link"
               aria-label="Source code (opens in a new tab)"
             >
               <UiIcon name="github" />
@@ -322,48 +342,13 @@ export function Dashboard({
 
       <main id="main-content" className="workspace" tabIndex={-1}>
         <div className="intro">
-          <div className="intro-copy">
-            <p className="eyebrow intro-kicker">
-              {project.name} <span> / </span> API contracts
-            </p>
+          <div>
             <h1>
-              Catch breaking<br className="intro-break" /> API changes.
+              Catch breaking API changes<span>.</span>
             </h1>
-            <p className="intro-description">
-              Compare live JSON against a saved baseline and see exactly what
-              changed. The same checker also runs as a{" "}
-              <a
-                href="https://github.com/phatpanda6/contractlens#investigate-an-api-change-in-claude-code"
-                target="_blank"
-                rel="noreferrer"
-              >
-                Claude Code skill
-                <span className="sr-only"> (opens in a new tab)</span>
-              </a>
-              .
-            </p>
+            <p>Compare a live JSON response with your saved baseline.</p>
           </div>
-          <div className="intro-workflow">
-            <ol className="workflow-guide" aria-label="Check workflow">
-              <li>
-                <span><UiIcon name="code" /></span>Baseline
-              </li>
-              <li>
-                <span><UiIcon name="play" /></span>Check
-              </li>
-              <li>
-                <span><UiIcon name="compare" /></span>Review
-              </li>
-            </ol>
-            <a
-              href="#how-it-works"
-              onClick={() => {
-                if (guideRef.current) guideRef.current.open = true;
-              }}
-            >
-              How it works <UiIcon name="arrow" />
-            </a>
-          </div>
+          <Signal />
         </div>
 
         <EndpointActionsProvider onSavedResult={handleSavedResult}>
@@ -385,321 +370,368 @@ export function Dashboard({
             </p>
           )}
 
-          <section
-            className={`comparison-card result-${resultTone}`}
-            aria-labelledby="comparison-heading"
-          >
-            <p className="sr-only" role="status" aria-atomic="true">
-              {latestRun === null
-                ? "No recorded check yet."
-                : `Latest recorded check: ${resultTitle}. ${breakingChangeCount === null ? "" : `${breakingChangeCount} breaking ${breakingChangeCount === 1 ? "change" : "changes"} and ${informationalChangeCount} informational ${informationalChangeCount === 1 ? "change" : "changes"}.`} Target: ${latestRunTargetUrl ?? "not recorded"}.`}
-            </p>
-            <div className="result-header">
-              <div className="result-main">
-                <span className="result-icon">
-                  <UiIcon
-                    name={
-                      resultTone === "fail"
-                        ? "compare"
-                        : resultTone === "pass"
-                          ? "check"
-                          : "info"
-                    }
-                    width="22"
-                    height="22"
-                  />
-                </span>
-                <div>
-                  <p className="eyebrow">
-                    {isHistorical ? "Previous result" : "Latest recorded check"}
-                  </p>
-                  <h2 id="comparison-heading">{resultTitle}</h2>
-                  {breakingChangeCount !== null &&
-                  informationalChangeCount !== null ? (
-                    <p className="result-counts">
-                      <span>
-                        <strong>{breakingChangeCount}</strong> breaking{" "}
-                        {breakingChangeCount === 1 ? "change" : "changes"}
-                      </span>
-                      <span className="count-divider">/</span>
-                      <span>
-                        <strong>{informationalChangeCount}</strong>{" "}
-                        informational{" "}
-                        {informationalChangeCount === 1 ? "change" : "changes"}
-                      </span>
-                    </p>
-                  ) : (
-                    <p className="result-description">
-                      {latestRun?.status === "BASELINE_CREATED"
-                        ? "Future checks will compare against this saved response."
-                        : latestRun?.status === "ERROR"
-                          ? "Resolve the error below, then run another check."
-                          : activeEndpoint.baselineSchema === null
-                            ? "Run a check to save your first baseline."
-                            : "Run a check to compare a live response with your saved baseline."}
-                    </p>
-                  )}
-                </div>
-              </div>
-              <span
-                className={`status-badge ${latestStatusPresentation?.colorClasses ?? "bg-stone-100 text-stone-700"}`}
-              >
-                {latestStatusPresentation?.label ?? "Not run yet"}
-              </span>
-            </div>
-            {latestRun !== null && (
-              <div className="result-metadata">
-                <span>
-                  Checked endpoint{" "}
-                  <code>
-                    {latestRunTargetUrl ?? "Not recorded for this older check"}
-                  </code>
-                </span>
-                <time dateTime={latestRun.createdAt.toISOString()}>
-                  <UiIcon name="clock" />
-                  {melbourneDateTimeFormatter.format(latestRun.createdAt)}
-                </time>
-              </div>
-            )}
-
+          <div className="results-layout">
             <section
-              className="changes-section"
-              aria-labelledby="changes-heading"
+              className={`comparison-card result-${resultTone}`}
+              aria-labelledby="comparison-heading"
             >
-              <div className="changes-heading">
-                <h3 id="changes-heading">Detected changes</h3>
-                <span>
-                  {latestDiffCount === null
-                    ? "Awaiting comparison"
-                    : `${latestDiffCount} ${latestDiffCount === 1 ? "change" : "changes"} found`}
+              <p className="sr-only" role="status" aria-atomic="true">
+                {latestRun === null
+                  ? "No recorded check yet."
+                  : `Latest recorded check: ${resultTitle}. ${breakingChangeCount === null ? "" : `${breakingChangeCount} breaking ${breakingChangeCount === 1 ? "change" : "changes"} and ${informationalChangeCount} informational ${informationalChangeCount === 1 ? "change" : "changes"}.`} Target: ${latestRunTargetUrl ?? "not recorded"}.`}
+              </p>
+              <div className="result-header" key={`summary-${latestRun?.id}`}>
+                <div className="result-main">
+                  <span className="result-icon">
+                    <UiIcon
+                      name={
+                        resultTone === "fail"
+                          ? "alert"
+                          : resultTone === "pass"
+                            ? "check"
+                            : "info"
+                      }
+                      width="22"
+                      height="22"
+                    />
+                  </span>
+                  <div>
+                    <p className="eyebrow">
+                      {isHistorical ? "Previous result" : "Latest check"}
+                    </p>
+                    <h2 id="comparison-heading">{resultTitle}</h2>
+                    {breakingChangeCount !== null &&
+                    informationalChangeCount !== null ? (
+                      <p className="result-counts">
+                        <span>
+                          <strong>{breakingChangeCount}</strong> breaking
+                        </span>
+                        <span className="count-divider" aria-hidden="true">
+                          ·
+                        </span>
+                        <span>
+                          <strong>{informationalChangeCount}</strong>{" "}
+                          informational
+                        </span>
+                      </p>
+                    ) : (
+                      <p className="result-description">
+                        {latestRun?.status === "BASELINE_CREATED"
+                          ? "Future checks will compare against this saved response."
+                          : latestRun?.status === "ERROR"
+                            ? "Resolve the error below, then run another check."
+                            : activeEndpoint.baselineSchema === null
+                              ? "Run a check to save your first baseline."
+                              : "Run a check to compare a live response with your saved baseline."}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <span
+                  className={`status-badge ${latestStatusPresentation?.colorClasses ?? "bg-stone-100 text-stone-700"}`}
+                >
+                  {latestStatusPresentation?.label ?? "Not run yet"}
                 </span>
-                <a className="evidence-link" href="#response-heading">
-                  View evidence <UiIcon name="arrow" />
-                </a>
               </div>
-              {latestChanges === null ? (
-                <div className="comparison-empty">
-                  <UiIcon name="info" />
-                  <p>
-                    {latestRun?.status === "ERROR"
-                      ? (latestRun.errorMessage ??
-                        "The latest check failed before a response could be saved.")
-                      : unavailableReason === "Result unavailable"
-                        ? "The saved comparison could not be read. Run a new check."
-                        : latestRun?.status === "BASELINE_CREATED"
-                          ? "Baseline captured. The next check will show any differences."
-                          : "Field and type changes will appear here after a comparison."}
-                  </p>
-                </div>
-              ) : latestChanges.length === 0 ? (
-                <div className="comparison-empty">
-                  <UiIcon name="check" />
-                  <p>No schema changes detected.</p>
-                </div>
-              ) : (
-                <>
-                <table className="diff-table">
-                  <caption className="sr-only">
-                    Field changes in the latest recorded check
-                  </caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">Field</th>
-                      <th scope="col">Baseline at check</th>
-                      <th scope="col">Latest at check</th>
-                      <th scope="col">Impact</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {latestChanges.map(({ diff, message }) => (
-                      <tr key={`${diff.type}-${diff.path}`}>
-                        <th scope="row">
-                          <code>{diff.path || "$"}</code>
-                          <span className="sr-only">{message}</span>
-                        </th>
-                        <td data-label="Baseline">
-                          <code
-                            className={
-                              diff.type === "NEW_FIELD" ? "value-absent" : ""
-                            }
-                          >
-                            {diff.type === "NEW_FIELD"
-                              ? "Absent"
-                              : (diff.from ?? "Present")}
-                          </code>
-                        </td>
-                        <td data-label="Latest">
-                          <code
-                            className={`value-chip ${diff.severity === "breaking" ? "value-breaking" : "value-info"}`}
-                          >
-                            {diff.type === "MISSING_FIELD"
-                              ? "Missing"
-                              : (diff.to ?? "Added")}
-                          </code>
-                        </td>
-                        <td data-label="Impact">
-                          <span
-                            className={`severity-badge ${diff.severity === "breaking" ? "severity-breaking" : "severity-info"}`}
-                          >
-                            <span />
-                            {diff.severity === "breaking"
-                              ? "Breaking"
-                              : "Informational"}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                {/* "Breaking" is a rule about the response shape, not proof
-                    that a particular frontend fails. Say so next to the label. */}
-                {breakingChangeCount !== null && breakingChangeCount > 0 && (
-                  <p className="evidence-note">
-                    Breaking means the response shape changed in a way that
-                    can break code that reads it. It does not prove that your
-                    frontend fails.
-                  </p>
-                )}
-                </>
-              )}
-            </section>
-
-            {latestRun?.status === "FAIL" &&
-              (canRequestAiExplanation || explanation) && (
-                <AiExplanation
-                  text={explanation}
-                  status={explanationStatus}
-                  requestPending={isExplaining}
-                  onExplain={handleExplain}
-                />
-              )}
-
-            <ResponseView
-              responses={
-                <>
-                  <JsonPanel
-                    title="Saved baseline response"
-                    label="EXPECTED RESPONSE"
-                    sourceUrl={activeEndpoint.baselineSourceUrl}
-                    sourceLabel="Captured from"
-                    value={persistedPanels.baselineResponse}
-                    emptyMessage="No baseline response captured yet. Run a check to capture one."
-                  />
-                  <JsonPanel
-                    title="Latest checked response"
-                    label="LAST RECORDED CHECK"
-                    sourceUrl={latestRunTargetUrl}
-                    sourceLabel="Checked"
-                    value={persistedPanels.latestResponse}
-                    emptyMessage={
-                      latestRun?.status === "ERROR"
-                        ? (latestRun.errorMessage ??
-                          "The latest check failed before a response could be saved.")
-                        : "No latest response available yet."
-                    }
-                  />
-                </>
-              }
-              schemas={
-                <>
-                  <JsonPanel
-                    title="Saved baseline schema"
-                    label="EXPECTED SHAPE"
-                    sourceUrl={activeEndpoint.baselineSourceUrl}
-                    sourceLabel="Captured from"
-                    value={persistedPanels.baselineSchema}
-                    emptyMessage="No baseline schema captured yet."
-                  />
-                  <JsonPanel
-                    title="Latest checked schema"
-                    label="LAST RECORDED CHECK"
-                    sourceUrl={latestRunTargetUrl}
-                    sourceLabel="Checked"
-                    value={persistedPanels.latestSchema}
-                    emptyMessage={
-                      latestRun?.status === "ERROR"
-                        ? (latestRun.errorMessage ??
-                          "The latest check failed before a schema could be detected.")
-                        : "No latest schema available yet."
-                    }
-                  />
-                </>
-              }
-            />
-
-            {latestRun !== null &&
-              latestChanges !== null &&
-              latestChanges.length > 0 && (
-                <AcceptBaselineButton
-                  key={latestRun.id}
-                  endpointId={activeEndpoint.id}
-                  testRunId={latestRun.id}
-                  hasDifferentTarget={hasDifferentTarget}
-                  isBaseline={isBaseline}
-                />
-              )}
-          </section>
-        </EndpointActionsProvider>
-
-        <section className="history-card" aria-labelledby="history-heading">
-          <div className="section-toolbar">
-            <h2 id="history-heading">
-              <UiIcon name="clock" />
-              Recent checks
-            </h2>
-            <span className="section-caption">
-              {recentRuns.length} saved{" "}
-              {recentRuns.length === 1 ? "check" : "checks"} shown
-            </span>
-          </div>
-          {recentRuns.length === 0 ? (
-            <p className="history-empty">
-              No checks have been run yet. Your results will appear here.
-            </p>
-          ) : (
-            <ol className="history-list">
-              {recentRuns.map((run) => {
-                const presentation = statusPresentation[run.status];
-                const diffs =
-                  Array.isArray(run.diff) && run.diff.every(isSchemaDiff)
-                    ? run.diff
-                    : null;
-                const breaking = diffs?.filter(
-                  (diff) => diff.severity === "breaking",
-                ).length;
-                const info = diffs?.filter(
-                  (diff) => diff.severity === "info",
-                ).length;
-                return (
-                  <li key={run.id}>
-                    <span
-                      className={`status-badge ${presentation.colorClasses}`}
-                    >
-                      {presentation.label}
-                    </span>
-                    <code className="history-target">
-                      {run.targetUrl ?? "Target not recorded"}
+              {latestRun !== null && (
+                <div className="result-metadata">
+                  <span>
+                    Checked{" "}
+                    <code>
+                      {latestRunTargetUrl ??
+                        "Not recorded for this older check"}
                     </code>
-                    <span className="history-description">
-                      {run.status === "ERROR"
-                        ? (run.errorMessage ?? "Check could not complete")
-                        : run.status === "BASELINE_CREATED"
-                          ? "First response saved as the contract"
-                          : diffs === null
-                            ? "Comparison unavailable"
-                            : diffs.length === 0
-                              ? "No schema changes"
-                              : `${breaking} breaking · ${info} informational`}
+                  </span>
+                  <time dateTime={latestRun.createdAt.toISOString()}>
+                    <UiIcon name="clock" />
+                    {melbourneDateTimeFormatter.format(latestRun.createdAt)}
+                  </time>
+                </div>
+              )}
+
+              {latestRun !== null && (
+                <section
+                  className="changes-section"
+                  aria-labelledby="changes-heading"
+                >
+                  <div className="changes-heading">
+                    <h3 id="changes-heading">Detected changes</h3>
+                    <span>
+                      {latestDiffCount === null
+                        ? "Awaiting comparison"
+                        : `${latestDiffCount} ${latestDiffCount === 1 ? "change" : "changes"} found`}
                     </span>
-                    <time dateTime={run.createdAt.toISOString()}>
-                      {melbourneDateTimeFormatter.format(run.createdAt)}
-                    </time>
-                  </li>
-                );
-              })}
-            </ol>
-          )}
-        </section>
+                    <a className="evidence-link" href="#response-heading">
+                      View evidence <UiIcon name="arrow" />
+                    </a>
+                  </div>
+                  {latestChanges === null ? (
+                    <div className="comparison-empty">
+                      <UiIcon name="info" />
+                      <p>
+                        {latestRun?.status === "ERROR"
+                          ? (latestRun.errorMessage ??
+                            "The latest check failed before a response could be saved.")
+                          : unavailableReason === "Result unavailable"
+                            ? "The saved comparison could not be read. Run a new check."
+                            : latestRun?.status === "BASELINE_CREATED"
+                              ? "Baseline captured. The next check will show any differences."
+                              : "Field and type changes will appear here after a comparison."}
+                      </p>
+                    </div>
+                  ) : latestChanges.length === 0 ? (
+                    <div className="comparison-empty">
+                      <UiIcon name="check" />
+                      <p>No schema changes detected.</p>
+                    </div>
+                  ) : (
+                    <>
+                      <table className="diff-table">
+                        <caption className="sr-only">
+                          Field changes in the latest recorded check
+                        </caption>
+                        <thead>
+                          <tr>
+                            <th scope="col">Field</th>
+                            <th scope="col">Baseline at check</th>
+                            <th scope="col">Latest at check</th>
+                            <th scope="col">Schema impact</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {latestChanges.map(({ diff, message }) => (
+                            <tr key={`${diff.type}-${diff.path}`}>
+                              <th scope="row">
+                                <div className="field-change">
+                                  <span className={`change-icon ${diff.type}`}>
+                                    <UiIcon
+                                      name={
+                                        diff.type === "MISSING_FIELD"
+                                          ? "minus"
+                                          : diff.type === "NEW_FIELD"
+                                            ? "plus"
+                                            : "change"
+                                      }
+                                    />
+                                  </span>
+                                  <code>{diff.path || "$"}</code>
+                                </div>
+                                <span className="sr-only">{message}</span>
+                              </th>
+                              <td data-label="Baseline">
+                                <code
+                                  className={
+                                    diff.type === "NEW_FIELD"
+                                      ? "value-absent"
+                                      : ""
+                                  }
+                                >
+                                  {diff.type === "NEW_FIELD"
+                                    ? "Absent"
+                                    : (diff.from ?? "Present")}
+                                </code>
+                              </td>
+                              <td data-label="Latest">
+                                <UiIcon name="arrow" className="delta-arrow" />
+                                <code
+                                  className={`value-chip ${diff.severity === "breaking" ? "value-breaking" : "value-info"}`}
+                                >
+                                  {diff.type === "MISSING_FIELD"
+                                    ? "Missing"
+                                    : (diff.to ?? "Added")}
+                                </code>
+                              </td>
+                              <td data-label="Impact">
+                                <span
+                                  className={`severity-badge ${diff.severity === "breaking" ? "severity-breaking" : "severity-info"}`}
+                                >
+                                  <span />
+                                  {diff.severity === "breaking"
+                                    ? "Breaking"
+                                    : "Informational"}
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                      {/* "Breaking" is a rule about the response shape, not proof
+                        that a particular frontend fails. Say so next to the label. */}
+                      {breakingChangeCount !== null &&
+                        breakingChangeCount > 0 && (
+                          <p className="evidence-note">
+                            <UiIcon name="info" />
+                            These changes can break code that uses the affected
+                            fields. No frontend tests ran here.
+                          </p>
+                        )}
+                    </>
+                  )}
+                </section>
+              )}
+
+              {latestRun?.status === "FAIL" &&
+                (canRequestAiExplanation || explanation) && (
+                  <AiExplanation
+                    text={explanation}
+                    status={explanationStatus}
+                    requestPending={isExplaining}
+                    onExplain={handleExplain}
+                  />
+                )}
+
+              <ResponseView
+                responses={
+                  <>
+                    <JsonPanel
+                      diffs={panelDiffs}
+                      side="baseline"
+                      title="Saved baseline response"
+                      sourceUrl={activeEndpoint.baselineSourceUrl}
+                      sourceLabel="Captured from"
+                      value={persistedPanels.baselineResponse}
+                      emptyMessage="No baseline response captured yet. Run a check to capture one."
+                    />
+                    <JsonPanel
+                      diffs={panelDiffs}
+                      side="latest"
+                      title="Latest checked response"
+                      sourceUrl={latestRunTargetUrl}
+                      sourceLabel="Checked"
+                      value={persistedPanels.latestResponse}
+                      emptyMessage={
+                        latestRun?.status === "ERROR"
+                          ? (latestRun.errorMessage ??
+                            "The latest check failed before a response could be saved.")
+                          : "Run a check to see the latest response."
+                      }
+                    />
+                  </>
+                }
+                schemas={
+                  <>
+                    <JsonPanel
+                      diffs={panelDiffs}
+                      side="baseline"
+                      title="Saved baseline schema"
+                      sourceUrl={activeEndpoint.baselineSourceUrl}
+                      sourceLabel="Captured from"
+                      value={persistedPanels.baselineSchema}
+                      emptyMessage="No baseline schema captured yet."
+                    />
+                    <JsonPanel
+                      diffs={panelDiffs}
+                      side="latest"
+                      title="Latest checked schema"
+                      sourceUrl={latestRunTargetUrl}
+                      sourceLabel="Checked"
+                      value={persistedPanels.latestSchema}
+                      emptyMessage={
+                        latestRun?.status === "ERROR"
+                          ? (latestRun.errorMessage ??
+                            "The latest check failed before a schema could be detected.")
+                          : "No latest schema available yet."
+                      }
+                    />
+                  </>
+                }
+              />
+
+              {latestRun !== null &&
+                latestChanges !== null &&
+                latestChanges.length > 0 && (
+                  <AcceptBaselineButton
+                    key={latestRun.id}
+                    endpointId={activeEndpoint.id}
+                    testRunId={latestRun.id}
+                    hasDifferentTarget={hasDifferentTarget}
+                    isBaseline={isBaseline}
+                  />
+                )}
+            </section>
+            <aside className="side-rail" aria-label="Check history and tools">
+              <section
+                className="history-card"
+                aria-labelledby="history-heading"
+              >
+                <div className="section-toolbar">
+                  <h2 id="history-heading">
+                    <UiIcon name="clock" />
+                    Recent checks
+                  </h2>
+                  <span className="section-caption">
+                    {recentRuns.length} saved
+                  </span>
+                </div>
+                {recentRuns.length === 0 ? (
+                  <p className="history-empty">
+                    Your last five checks will appear here.
+                  </p>
+                ) : (
+                  <ol className="history-list">
+                    {recentRuns.map((run) => {
+                      const presentation = statusPresentation[run.status];
+                      const diffs =
+                        Array.isArray(run.diff) && run.diff.every(isSchemaDiff)
+                          ? run.diff
+                          : null;
+                      const breaking = diffs?.filter(
+                        (diff) => diff.severity === "breaking",
+                      ).length;
+                      const info = diffs?.filter(
+                        (diff) => diff.severity === "info",
+                      ).length;
+                      return (
+                        <li key={run.id}>
+                          <span
+                            className={`status-badge ${presentation.colorClasses}`}
+                          >
+                            {presentation.label}
+                          </span>
+                          <code className="history-target">
+                            {run.targetUrl ?? "Target not recorded"}
+                          </code>
+                          <span className="history-description">
+                            {run.status === "ERROR"
+                              ? (run.errorMessage ?? "Check could not complete")
+                              : run.status === "BASELINE_CREATED"
+                                ? "First response saved as the contract"
+                                : diffs === null
+                                  ? "Comparison unavailable"
+                                  : diffs.length === 0
+                                    ? "No schema changes"
+                                    : `${breaking} breaking · ${info} informational`}
+                          </span>
+                          <time dateTime={run.createdAt.toISOString()}>
+                            {melbourneDateTimeFormatter.format(run.createdAt)}
+                          </time>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                )}
+              </section>
+
+              <section className="skill-card" aria-labelledby="skill-heading">
+                <h2 id="skill-heading">
+                  <UiIcon name="terminal" /> Claude Code skill
+                </h2>
+                <p>
+                  See which code uses a changed field and test whether it
+                  actually breaks.
+                </p>
+                <a
+                  href="https://github.com/phatpanda6/contractlens#investigate-an-api-change-in-claude-code"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Explore the skill <UiIcon name="external" />
+                  <span className="sr-only"> (opens in a new tab)</span>
+                </a>
+              </section>
+            </aside>
+          </div>
+        </EndpointActionsProvider>
 
         <details ref={guideRef} id="how-it-works" className="how-it-works">
           <summary>
@@ -726,7 +758,8 @@ export function Dashboard({
               {isHostedDemoMode ? (
                 <p>
                   Choose the other version and run again. A Fail is expected:
-                  the response shape changed. Review the fields below the result.
+                  the response shape changed. Review the fields below the
+                  result.
                 </p>
               ) : (
                 <p>

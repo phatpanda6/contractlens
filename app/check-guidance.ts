@@ -63,7 +63,7 @@ export function checkGuidance(endpoint: DashboardEndpoint, isBaseline: boolean) 
     if (run?.status === "FAIL" && previous === endpoint.url) {
       return {
         label: "Demo result",
-        message: `This failure is expected. Review how ${target} differs from the ${baseline} baseline, or choose ${baseline} and select Run check for a match.`,
+        message: `This failure is expected. Compare ${target} with the ${baseline} baseline below, or run ${baseline} for a match.`,
       };
     }
     return {
