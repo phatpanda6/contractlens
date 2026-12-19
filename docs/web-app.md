@@ -13,6 +13,11 @@ The hosted demo accepts only the built-in `/api/demo/products/v1` and
 check validated public HTTPS endpoints. The hosted demo shows deterministic
 results; live AI explanation requests are available only in local development.
 
+The selected version is the next check target. The **Baseline** label marks
+the saved demo version independently. It moves only when the baseline changes.
+The header wave sweeps once per check. With reduced motion enabled the wave
+stays still and field navigation is instant.
+
 To try the breaking-change workflow:
 
 1. Check the guidance under **Run check**. The shared demo may already show another visitor's result. Look under **Saved baseline response** for the current baseline version.
@@ -32,14 +37,22 @@ To try the breaking-change workflow:
 The comparison workspace places detected changes directly above the saved
 baseline and latest recorded response. Recent checks appear beside the result
 on wide screens and below it on smaller screens. Use the **Response / Schema**
-switch to inspect either view. The JSON panels mark changed top-level fields
-with minus (baseline) and plus (latest). These are before/after markers, not
-severity labels. Use the table for nested paths, list changes and schema impact.
-After acceptance the panels match, so the markers disappear.
+switch to inspect either view. Select a field name in **Detected changes** to
+focus its matches in both panels. Switch views without losing the selection.
+**Clear focus** or Escape in the evidence section returns to the field.
+After acceptance the panels match, so highlighting and selection are disabled
+for that historical comparison.
+
+Minus (baseline) and plus (latest) mark before/after values, not severity.
+For a nested path like `items[].price`, the panels locate the first match and
+highlight all visible occurrences. List schemas describe the whole list;
+the checker does not pair individual items. Ambiguous keys containing path
+syntax may have no highlight. The table remains the source of schema impact.
 
 On smaller screens, changes and response panels stack vertically. Long JSON
 scrolls within each panel; previews are limited to 200 lines and 2,000 characters
-per line. The copy button copies the full JSON for the selected view.
+per line. Selecting a field shifts the preview if needed. The copy button
+copies the full JSON for the selected view.
 
 Response and schema panels show the baseline source URL and the latest checked
 URL separately. Selecting v1 or v2 changes the next check target, not the saved

@@ -9,6 +9,7 @@ type EndpointConfigFormProps = {
   endpointId: string;
   initialName: string;
   initialUrl: string;
+  baselineUrl: string | null;
   method: string;
   isHostedDemoMode: boolean;
   guidance: { label: string; message: string };
@@ -19,6 +20,7 @@ export function EndpointConfigForm({
   endpointId,
   initialName,
   initialUrl,
+  baselineUrl,
   method,
   isHostedDemoMode,
   guidance,
@@ -128,22 +130,20 @@ export function EndpointConfigForm({
           aria-label="Choose and save a demo endpoint"
           aria-describedby="endpoint-choice-guidance"
         >
-          {(
-            [
-              ["v1", "Original response"],
-              ["v2", "Changed response"],
-            ] as const
-          ).map(([version, label]) => (
+          {[1, 2].map((version) => (
             <button
               type="button"
               key={version}
-              aria-pressed={initialUrl === `/api/demo/products/${version}`}
+              aria-pressed={initialUrl === `/api/demo/products/v${version}`}
               disabled={isBusy || hasUnsavedChanges}
               onClick={() =>
-                saveEndpoint(initialName, `/api/demo/products/${version}`)
+                saveEndpoint(initialName, `/api/demo/products/v${version}`)
               }
             >
-              <span>{label}</span> <code>{version}</code>
+              <span>Version {version}</span>
+              {baselineUrl === `/api/demo/products/v${version}` && (
+                <span className="baseline-tag">Baseline</span>
+              )}
             </button>
           ))}
         </div>

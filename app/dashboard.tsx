@@ -2,7 +2,7 @@
 
 import { formatDiff, type SchemaDiff } from "@/lib/contractlens";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { EndpointConfigForm } from "./endpoint-config-form";
 import { checkGuidance } from "./check-guidance";
 import { AcceptBaselineButton } from "./accept-baseline-button";
@@ -79,6 +79,18 @@ const melbourneDateTimeFormatter = new Intl.DateTimeFormat("en-AU", {
   timeZoneName: "short",
 });
 
+function revealIfNeeded(target: HTMLElement, area = target) {
+  const bounds = area.getBoundingClientRect();
+  const header =
+    document.querySelector(".app-header")?.getBoundingClientRect().bottom ?? 0;
+  if (bounds.top >= header && bounds.bottom <= window.innerHeight) return;
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  target.scrollIntoView({
+    block: "start",
+    behavior: reduced ? "instant" : "smooth",
+  });
+}
+
 export function Dashboard({
   project,
   isHostedDemoMode,
@@ -103,9 +115,24 @@ export function Dashboard({
     status: Exclude<ExplanationStatus, "idle">;
   } | null>(null);
   const guideRef = useRef<HTMLDetailsElement>(null);
+  const [selection, setSelection] = useState<{
+    runId: string;
+    index: number;
+  } | null>(null);
+  const origin = useRef<HTMLButtonElement | null>(null);
+  const evidence = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    if (!selection) return;
+    const heading = evidence.current;
+    if (!heading) return;
+    heading.focus({ preventScroll: true });
+    revealIfNeeded(heading, heading.closest("section") ?? heading);
+  }, [selection]);
 
   function handleSavedResult(action: EndpointAction, result: unknown) {
     if (activeEndpoint === null) return;
+    if (action !== "save") setSelection(null);
     setActiveEndpoint(applySavedResult(activeEndpoint, action, result));
   }
 
@@ -287,6 +314,10 @@ export function Dashboard({
   // The table describes the recorded check. Once accepted, the current
   // baseline and latest panels match and must not show those old changes.
   const panelDiffs = isBaseline ? null : latestDiffs;
+  const selected =
+    selection && selection.runId === latestRun?.id
+      ? (panelDiffs?.[selection.index] ?? null)
+      : null;
 
   return (
     <div className="app-shell">
@@ -341,21 +372,22 @@ export function Dashboard({
       </header>
 
       <main id="main-content" className="workspace" tabIndex={-1}>
-        <div className="intro">
-          <div>
-            <h1>
-              Catch breaking API changes<span>.</span>
-            </h1>
-            <p>Compare a live JSON response with your saved baseline.</p>
-          </div>
-          <Signal />
-        </div>
-
         <EndpointActionsProvider onSavedResult={handleSavedResult}>
+          <div className="intro">
+            <div>
+              <h1>
+                Catch breaking API changes<span>.</span>
+              </h1>
+              <p>Compare a live JSON response with your saved baseline.</p>
+            </div>
+            <Signal />
+          </div>
+
           <EndpointConfigForm
             endpointId={activeEndpoint.id}
             initialName={activeEndpoint.name}
             initialUrl={activeEndpoint.url}
+            baselineUrl={activeEndpoint.baselineSourceUrl}
             method={activeEndpoint.method}
             isHostedDemoMode={isHostedDemoMode}
             guidance={checkGuidance(activeEndpoint, isBaseline)}
@@ -403,13 +435,21 @@ export function Dashboard({
                     {breakingChangeCount !== null &&
                     informationalChangeCount !== null ? (
                       <p className="result-counts">
-                        <span>
+                        <span
+                          className={
+                            breakingChangeCount ? "count-breaking" : undefined
+                          }
+                        >
                           <strong>{breakingChangeCount}</strong> breaking
                         </span>
                         <span className="count-divider" aria-hidden="true">
                           ·
                         </span>
-                        <span>
+                        <span
+                          className={
+                            informationalChangeCount ? "count-info" : undefined
+                          }
+                        >
                           <strong>{informationalChangeCount}</strong>{" "}
                           informational
                         </span>
@@ -499,8 +539,11 @@ export function Dashboard({
                           </tr>
                         </thead>
                         <tbody>
-                          {latestChanges.map(({ diff, message }) => (
-                            <tr key={`${diff.type}-${diff.path}`}>
+                          {latestChanges.map(({ diff, message }, index) => (
+                            <tr
+                              key={index}
+                              data-selected={selected === diff || undefined}
+                            >
                               <th scope="row">
                                 <div className="field-change">
                                   <span className={`change-icon ${diff.type}`}>
@@ -514,7 +557,27 @@ export function Dashboard({
                                       }
                                     />
                                   </span>
-                                  <code>{diff.path || "$"}</code>
+                                  {panelDiffs ? (
+                                    <button
+                                      className="inspect-field"
+                                      type="button"
+                                      aria-label={`Inspect ${diff.path || "$"}`}
+                                      aria-pressed={selected === diff}
+                                      aria-controls="comparison-evidence"
+                                      onClick={(event) => {
+                                        origin.current = event.currentTarget;
+                                        setSelection({
+                                          runId: latestRun.id,
+                                          index,
+                                        });
+                                      }}
+                                    >
+                                      <code>{diff.path || "$"}</code>
+                                      <UiIcon name="arrow" />
+                                    </button>
+                                  ) : (
+                                    <code>{diff.path || "$"}</code>
+                                  )}
                                 </div>
                                 <span className="sr-only">{message}</span>
                               </th>
@@ -581,9 +644,19 @@ export function Dashboard({
                 )}
 
               <ResponseView
+                headingRef={evidence}
+                selected={selected}
+                clearSelection={() => {
+                  setSelection(null);
+                  if (origin.current) {
+                    origin.current.focus({ preventScroll: true });
+                    revealIfNeeded(origin.current);
+                  }
+                }}
                 responses={
                   <>
                     <JsonPanel
+                      selected={selected}
                       diffs={panelDiffs}
                       side="baseline"
                       title="Saved baseline response"
@@ -593,6 +666,7 @@ export function Dashboard({
                       emptyMessage="No baseline response captured yet. Run a check to capture one."
                     />
                     <JsonPanel
+                      selected={selected}
                       diffs={panelDiffs}
                       side="latest"
                       title="Latest checked response"
@@ -611,6 +685,8 @@ export function Dashboard({
                 schemas={
                   <>
                     <JsonPanel
+                      schema
+                      selected={selected}
                       diffs={panelDiffs}
                       side="baseline"
                       title="Saved baseline schema"
@@ -620,6 +696,8 @@ export function Dashboard({
                       emptyMessage="No baseline schema captured yet."
                     />
                     <JsonPanel
+                      schema
+                      selected={selected}
                       diffs={panelDiffs}
                       side="latest"
                       title="Latest checked schema"
@@ -764,9 +842,9 @@ export function Dashboard({
               ) : (
                 <p>
                   Run the saved endpoint again after its response changes, or
-                  choose Changed response v2 when practicing with the included
-                  example. Inspect the detected field and type changes alongside
-                  the response.
+                  choose Version 2 when practising with the included example.
+                  Inspect the detected field and type changes alongside the
+                  response.
                 </p>
               )}
             </div>
