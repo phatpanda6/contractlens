@@ -11,7 +11,7 @@ A backend can remove a field or turn a number into a string without warning. Tha
 
 > **Try it in 2 minutes:** [Open the live demo](https://contractlens-iota.vercel.app/). Choose the saved baseline version and select **Run check** for a Pass. Switch to the other version and run again for an expected Fail with 3 changes. The shared baseline can be v1 or v2.
 
-![ContractLens demo — v1 passes, v2 fails with 3 changes found](docs/images/demo.png)
+![ContractLens dashboard with Version 1 as the baseline and Version 2 selected. The check found two breaking schema changes and one informational change.](docs/images/demo.png)
 
 ## What it does
 
@@ -170,10 +170,13 @@ The web app is the hosted demo and a place to inspect saved check history. It ru
 
 To see a breaking change:
 
-1. Choose the version shown under **Saved baseline response** and click **Run check**. The result should be `Pass` with `0 changes found`.
+1. Choose the version marked **Baseline** and click **Run check**. The result should be `Pass` with `0 changes found`.
 2. Choose the other version and click **Run check**. Expect a `Fail` with three changes. From v1 to v2, `price` changes from number to string, `title` is missing, and `name` is added. With a v2 baseline the changes are reversed.
-3. Optionally, click **Accept as new baseline** after reviewing the changes. This changes the baseline for everyone, not the recorded result.
-4. Click **Run check** again to verify the new baseline. The earlier failed check stays in history.
+3. Select `price` under **Detected changes** to highlight it in both JSON panels. Switch from **Response** to **Schema** to compare types instead of values.
+4. Optionally, click **Accept as new baseline** after reviewing the changes. This changes the baseline for everyone, not the recorded result.
+5. Click **Run check** again to verify the new baseline. The earlier failed check stays in history.
+
+![Focused comparison of price: the Version 1 response contains the number 89.99 and Version 2 contains the string "89.99".](docs/images/inspect-price.png)
 
 The full walkthrough and a description of the comparison screen are in [docs/web-app.md](docs/web-app.md).
 
