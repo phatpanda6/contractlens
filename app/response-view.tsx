@@ -49,29 +49,35 @@ export function ResponseView({
           ))}
         </fieldset>
       </div>
-      {selected && (
-        <div className="inspection">
-          <div role="status">
-            <code>{selected.path || "$"}</code>
-            <span>
-              {selected.type === "NEW_FIELD"
-                ? "Added field"
-                : selected.type === "MISSING_FIELD"
-                  ? "Removed field"
-                  : `${selected.from} → ${selected.to}`}
-            </span>
-            {selected.path.includes("[]") && view === "response" && (
-              <small>
-                Matches show where this field occurs, not which list items
-                changed.
-              </small>
-            )}
+      <div className="inspection-panel" inert={!selected}>
+        <div>
+          <div className="inspection">
+            <div role="status">
+              {selected && (
+                <>
+                  <code>{selected.path || "$"}</code>
+                  <span>
+                    {selected.type === "NEW_FIELD"
+                      ? "Added field"
+                      : selected.type === "MISSING_FIELD"
+                        ? "Removed field"
+                        : `${selected.from} → ${selected.to}`}
+                  </span>
+                  {selected.path.includes("[]") && view === "response" && (
+                    <small>
+                      Matches show where this field occurs, not which list items
+                      changed.
+                    </small>
+                  )}
+                </>
+              )}
+            </div>
+            <button type="button" onClick={clearSelection}>
+              <UiIcon name="close" /> Clear focus
+            </button>
           </div>
-          <button type="button" onClick={clearSelection}>
-            <UiIcon name="close" /> Clear focus
-          </button>
         </div>
-      )}
+      </div>
       <div className="response-grid">
         {view === "response" ? responses : schemas}
       </div>

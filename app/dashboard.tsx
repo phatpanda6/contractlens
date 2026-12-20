@@ -317,8 +317,23 @@ export function Dashboard({
             <a
               href="#how-it-works"
               aria-label="How it works"
-              onClick={() => {
-                if (guideRef.current) guideRef.current.open = true;
+              onClick={(event) => {
+                const guide = guideRef.current;
+                if (
+                  !guide ||
+                  guide.open ||
+                  event.metaKey ||
+                  event.ctrlKey ||
+                  event.shiftKey ||
+                  event.altKey
+                )
+                  return;
+                event.preventDefault();
+                guide.open = true;
+                guide.querySelector("summary")?.focus({ preventScroll: true });
+                if (location.hash !== "#how-it-works") {
+                  history.pushState(null, "", "#how-it-works");
+                }
               }}
             >
               <UiIcon name="book" />
@@ -754,7 +769,19 @@ export function Dashboard({
           </div>
         </EndpointActionsProvider>
 
-        <details ref={guideRef} id="how-it-works" className="how-it-works">
+        <details
+          ref={guideRef}
+          id="how-it-works"
+          className="how-it-works"
+          onToggle={async (event) => {
+            const guide = event.currentTarget;
+            if (!guide.open) return;
+            // Wait for the expanded height before choosing the scroll destination.
+            const transitions = guide.getAnimations({ subtree: true });
+            await Promise.allSettled(transitions.map((a) => a.finished));
+            if (guide.open) revealIfNeeded(guide);
+          }}
+        >
           <summary>
             New to ContractLens? <span>Here’s the two-minute workflow</span>
             <UiIcon name="arrow" />
