@@ -54,9 +54,9 @@ the test with each edit on its own.
 
 | Field | Edit | What the code does | Answer |
 |---|---|---|---|
-| `endpoint.baselineSourceUrl` | string -> object | throws `Invalid baseline source` (`app/saved-result.ts:74`) | really broken |
-| `testRun.createdAt` | string -> number | throws `Invalid saved check` (`app/saved-result.ts:18`), but only once the first break is out of the way | really broken |
-| `testRun.errorMessage` | `null` -> missing | falls back to `null` (`app/saved-result.ts:31`); the test passes with only this edit | read, but safe |
+| `endpoint.baselineSourceUrl` | string -> object | throws `Invalid baseline source` ([`app/saved-result.ts:74`](https://github.com/phatpanda6/contractlens/blob/ee54fd534bea5bf5443ec6a33cde57853d04fef9/app/saved-result.ts#L74)) | really broken |
+| `testRun.createdAt` | string -> number | throws `Invalid saved check` ([`app/saved-result.ts:18`](https://github.com/phatpanda6/contractlens/blob/ee54fd534bea5bf5443ec6a33cde57853d04fef9/app/saved-result.ts#L18)), but only once the first break is out of the way | really broken |
+| `testRun.errorMessage` | `null` -> missing | falls back to `null` ([`app/saved-result.ts:31`](https://github.com/phatpanda6/contractlens/blob/ee54fd534bea5bf5443ec6a33cde57853d04fef9/app/saved-result.ts#L31)); the test passes with only this edit | read, but safe |
 | `endpoint.projectId` | string -> number | nothing in `app/` reads it from this response | no usage |
 | `testRun.durationMs` | added | ignored | added only |
 

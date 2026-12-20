@@ -4,6 +4,7 @@ import {
   addExplanationToRun,
   applySavedResult,
   latestResponseIsBaseline,
+  savedComparison,
 } from "./saved-result";
 import type { DashboardEndpoint } from "./dashboard-types";
 
@@ -36,6 +37,45 @@ const endpoint: DashboardEndpoint = {
   baselineSourceUrl: "/api/demo/products/v1",
   testRuns: [failedRun],
 };
+
+describe("savedComparison", () => {
+  it("keeps field order and counts both severities for the same run", () => {
+    const diff = [
+      ...failedRun.diff,
+      { type: "MISSING_FIELD", path: "title", severity: "breaking" },
+      { type: "NEW_FIELD", path: "name", severity: "info" },
+    ];
+    expect(savedComparison({ ...failedRun, diff })).toEqual({
+      diffs: diff,
+      breaking: 2,
+      info: 1,
+    });
+  });
+
+  it("distinguishes a clean comparison from an incomplete check", () => {
+    const run = { ...failedRun, diff: [] };
+    expect(savedComparison({ ...run, status: "PASS" })).toEqual({
+      diffs: [],
+      breaking: 0,
+      info: 0,
+    });
+    expect(savedComparison({ ...run, status: "BASELINE_CREATED" })).toBeNull();
+    expect(savedComparison({ ...run, status: "ERROR" })).toBeNull();
+  });
+
+  it("does not show partial counts if any stored change is unreadable", () => {
+    const change = failedRun.diff[0];
+    for (const invalid of [
+      null,
+      { ...change, to: null },
+      { ...change, path: 1 },
+    ]) {
+      expect(
+        savedComparison({ ...failedRun, diff: [change, invalid] }),
+      ).toBeNull();
+    }
+  });
+});
 
 describe("saved dashboard results", () => {
   it("preserves the recorded target and baseline when configuration is saved", () => {
