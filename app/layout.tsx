@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { FailureRecovery } from "./failure-recovery";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -18,7 +19,12 @@ export default function RootLayout({
       data-scroll-behavior="smooth"
       className="h-full antialiased"
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body
+        className="min-h-full flex flex-col"
+        data-hosted-demo={process.env.HOSTED_DEMO_MODE === "true" || undefined}
+      >
+        <FailureRecovery>{children}</FailureRecovery>
+      </body>
     </html>
   );
 }

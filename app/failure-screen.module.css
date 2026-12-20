@@ -1,0 +1,77 @@
+/* The dashboard scrolls and this page may not. Keeping the scrollbar stops the
+   layout from shifting sideways when one replaces the other. */
+:global(html):has(.page) { overflow-y: scroll; }
+.page { display: flex; flex-direction: column; }
+/* The dashboard hides its badge on phones. This header has room to keep it. */
+.page .offline { display: inline-flex; }
+.page .offline > span { color: #d92d43; box-shadow: 0 0 0 3px #fdeaed; }
+
+.main {
+  position: relative;
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: 2rem var(--gutter) 3rem;
+  overflow: hidden;
+}
+
+/* A faint copy of the dashboard, placed exactly where the real one appears. */
+.outline { position: absolute; inset: 0; user-select: none; mask-image: linear-gradient(#000 35%, transparent 92%); }
+.outline .bar { color: transparent; background: #e6eaf4; border-radius: 0.4rem; box-shadow: none; box-decoration-break: clone; }
+.outline svg { opacity: 0; }
+.outline :global(.result-header) { animation: none; }
+.outline :global(.endpoint-choice-guidance) { background: var(--subtle); }
+.rows { height: 15rem; margin: 0.4rem var(--inset) 1rem; border-radius: 0.6rem; background: repeating-linear-gradient(#eef1f8 0 2.4rem, transparent 2.4rem 3.1rem); }
+:global(.changes-section) .rows { margin-inline: 0; }
+/* The notice only exists on the hosted demo, and it moves everything below. */
+:global(body:not([data-hosted-demo])) .hostedOnly { display: none; }
+
+/* The copy that hides the change from error page to dashboard. */
+.page[data-cover] { position: absolute; inset: 0 0 auto; z-index: 30; background: var(--background); }
+.page[data-cover="leaving"] { pointer-events: none; animation: cover-leave 420ms 60ms ease-in-out both; }
+.page[data-cover="leaving"] .popup { animation: popup-leave 260ms ease-in both; }
+@keyframes cover-leave { to { opacity: 0; } }
+@keyframes popup-leave { to { opacity: 0; transform: translateY(0.4rem) scale(0.98); } }
+
+.popup {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(1.5rem, 3.4vw, 2.5rem);
+  width: 100%;
+  max-width: 57rem;
+  padding: clamp(1.25rem, 3.4vw, 2.5rem);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 1.25rem;
+  box-shadow: 0 34px 80px -26px #19294a66, 0 4px 14px -6px #19294a20;
+}
+.popup h1 { font-size: clamp(1.5rem, 2.6vw, 1.9rem); text-wrap: balance; }
+.label { display: inline-flex; align-items: center; gap: 0.4rem; margin-bottom: 0.9rem; padding: 0.25rem 0.6rem; color: #a3273b; background: #fdeef0; border-radius: 0.45rem; font-size: 0.78rem; font-weight: 650; }
+.label svg { width: 0.95rem; height: 0.95rem; }
+.message { margin: 0.65rem 0 1.4rem; color: var(--muted); font-size: 0.95rem; line-height: 1.6; text-wrap: pretty; }
+.actions { display: flex; flex-wrap: wrap; gap: 0.65rem; }
+.actions > * { min-height: 2.75rem; padding-inline: 1.05rem; }
+.retryFailed { display: flex; align-items: center; gap: 0.45rem; margin-top: 0.9rem; color: #a3273b; font-size: 0.85rem; font-weight: 570; }
+.retryFailed svg { flex: none; width: 1rem; height: 1rem; }
+.footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.4rem 1rem; margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--border); color: var(--muted); font-size: 0.78rem; }
+.footer a { color: var(--accent); font-size: 0.8rem; font-weight: 600; }
+.footer a:hover { text-decoration: underline; text-underline-offset: 0.2em; }
+
+.diff { min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 18px 36px -24px #19294a55; }
+.diff > div { display: flex; justify-content: space-between; gap: 0.5rem; padding: 0.8rem 1.1rem; border-bottom: 1px solid var(--border); font-size: 0.84rem; font-weight: 680; }
+.diff > div span:last-child { color: #a3273b; font-weight: 600; white-space: nowrap; }
+.diff pre { padding-block: 0.9rem; overflow: hidden; background: #141b2e; color: #d5dcf0; font-size: 0.82rem; line-height: 1.95; }
+.diff code { display: block; padding-inline: 1.1rem; }
+.diff code::before { content: ""; display: inline-block; width: 1.4rem; }
+.diff code[data-change="removed"] { background: #4a2436; box-shadow: inset 3px 0 #fc8099; }
+.diff code[data-change="removed"]::before { content: "−"; color: #ffadc0; }
+.diff code[data-change="added"] { background: #143938; box-shadow: inset 3px 0 #5dd9b2; }
+.diff code[data-change="added"]::before { content: "+"; color: #92efcf; }
+
+@media (max-width: 48rem) {
+  .main { padding-block: 1.5rem; }
+  .popup { grid-template-columns: minmax(0, 1fr); }
+  .actions > * { flex: 1 1 10rem; justify-content: center; }
+}
