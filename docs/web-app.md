@@ -59,8 +59,12 @@ URL separately. Selecting v1 or v2 changes the next check target, not the saved
 baseline. Capturing or accepting a baseline records its source; older baselines
 show "Source not recorded" rather than guessing from the configured endpoint.
 
-Each new check records its target URL. Editing an endpoint keeps the old result
-and shows a warning until the target matches or a new check is run. Older checks
-without a recorded target are labelled explicitly. The table describes the
-baseline **at the time of the check**; the baseline JSON panel shows the **current
-saved contract**, which can change after acceptance.
+The **Baseline → Checked** row and Recent checks show the two source URLs
+recorded **at the time of each comparison**. Accepting v2 after a v1 → v2
+failure leaves that result as v1 → v2. The baseline JSON panel now shows the
+**current** saved v2 response. A rerun against v2 shows v2 → v2.
+
+The row records URLs, not a copy of the old baseline body. A single URL can
+return different responses over time. Missing sources on older checks show
+“Not recorded”. First captures and errors show only the endpoint involved
+because no comparison took place.

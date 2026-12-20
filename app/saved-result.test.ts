@@ -11,6 +11,7 @@ import type { DashboardEndpoint } from "./dashboard-types";
 const failedRun = {
   id: "run-1",
   targetUrl: "/api/demo/products/v2",
+  baselineSourceUrl: "/api/demo/products/v1",
   status: "FAIL" as const,
   createdAt: new Date("2026-09-10T00:00:00Z"),
   responseBody: { price: "10" },
@@ -78,6 +79,27 @@ describe("savedComparison", () => {
 });
 
 describe("saved dashboard results", () => {
+  it("keeps the recorded baseline separate from the current one", () => {
+    const testRun = {
+      ...failedRun,
+      createdAt: failedRun.createdAt.toISOString(),
+    };
+    const saved = applySavedResult(endpoint, "run", { endpoint, testRun });
+    expect(saved.testRuns[0].baselineSourceUrl).toBe("/api/demo/products/v1");
+
+    const legacy = applySavedResult(endpoint, "run", {
+      endpoint,
+      testRun: { ...testRun, baselineSourceUrl: undefined },
+    });
+    expect(legacy.testRuns[0].baselineSourceUrl).toBeNull();
+    expect(() =>
+      applySavedResult(endpoint, "run", {
+        endpoint,
+        testRun: { ...testRun, baselineSourceUrl: 123 },
+      }),
+    ).toThrow("Invalid saved check");
+  });
+
   it("preserves the recorded target and baseline when configuration is saved", () => {
     const result = applySavedResult(endpoint, "save", {
       endpoint: {
@@ -105,6 +127,7 @@ describe("saved dashboard results", () => {
     });
     expect(result.baselineExample).toEqual({ price: "10" });
     expect(result.baselineSourceUrl).toBe(failedRun.targetUrl);
+    expect(result.testRuns[0].baselineSourceUrl).toBe("/api/demo/products/v1");
     expect(result.testRuns[0].status).toBe("FAIL");
     expect(result.testRuns[0].diff).toEqual(failedRun.diff);
     expect(latestResponseIsBaseline(result)).toBe(true);
@@ -318,6 +341,8 @@ describe("check guidance", () => {
     for (const run of [
       { ...failedRun, status: "ERROR" as const },
       { ...failedRun, targetUrl: null },
+      { ...failedRun, baselineSourceUrl: null },
+      { ...failedRun, baselineSourceUrl: url },
       { ...failedRun, targetUrl: url },
     ]) {
       const item = { ...endpoint, url: run.targetUrl ?? endpoint.url, testRuns: [run] };

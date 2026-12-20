@@ -35,6 +35,7 @@ export default async function Home() {
             select: {
               id: true,
               targetUrl: true,
+              baselineSourceUrl: true,
               status: true,
               responseBody: true,
               detectedSchema: true,

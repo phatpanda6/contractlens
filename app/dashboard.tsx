@@ -4,7 +4,7 @@ import { formatDiff } from "@/lib/contractlens";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { EndpointConfigForm } from "./endpoint-config-form";
-import { checkGuidance } from "./check-guidance";
+import { checkGuidance, demoVersion } from "./check-guidance";
 import { AcceptBaselineButton } from "./accept-baseline-button";
 import { AiExplanation, type ExplanationStatus } from "./ai-explanation";
 import {
@@ -75,6 +75,49 @@ function historyDescription(
 
 function changeCount(count: number, label: string) {
   return `${count} ${label} ${count === 1 ? "change" : "changes"}`;
+}
+
+function RunSources({
+  run,
+  compact = false,
+}: {
+  run: DashboardTestRun;
+  compact?: boolean;
+}) {
+  const { baselineSourceUrl, targetUrl, status } = run;
+  if (status === "BASELINE_CREATED" || status === "ERROR") {
+    return (
+      <span>
+        {status === "BASELINE_CREATED" ? "Captured from" : "Attempted"}{" "}
+        <code>{targetUrl ?? "Not recorded"}</code>
+      </span>
+    );
+  }
+
+  function source(url: string | null) {
+    if (!url) return "Not recorded";
+    return compact ? (demoVersion(url) ?? url) : url;
+  }
+
+  return (
+    <dl className="run-sources" aria-label="Comparison at check time">
+      <div>
+        <dt>Baseline</dt>
+        <dd>
+          <code>{source(baselineSourceUrl)}</code>
+        </dd>
+      </div>
+      <div>
+        <dt>
+          <UiIcon name="arrow" />
+          Checked
+        </dt>
+        <dd>
+          <code>{source(targetUrl)}</code>
+        </dd>
+      </div>
+    </dl>
+  );
 }
 
 function revealIfNeeded(target: HTMLElement, area = target) {
@@ -400,13 +443,7 @@ export function Dashboard({
               </div>
               {latestRun !== null && (
                 <div className="result-metadata">
-                  <span>
-                    Checked{" "}
-                    <code>
-                      {latestRunTargetUrl ??
-                        "Not recorded for this older check"}
-                    </code>
-                  </span>
+                  <RunSources run={latestRun} />
                   <time dateTime={latestRun.createdAt.toISOString()}>
                     <UiIcon name="clock" />
                     {melbourneDateTimeFormatter.format(latestRun.createdAt)}
@@ -680,9 +717,9 @@ export function Dashboard({
                           >
                             {presentation.label}
                           </span>
-                          <code className="history-target">
-                            {run.targetUrl ?? "Target not recorded"}
-                          </code>
+                          <div className="history-target">
+                            <RunSources run={run} compact />
+                          </div>
                           <span className="history-description">
                             {historyDescription(run, comparison)}
                           </span>

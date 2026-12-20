@@ -1,6 +1,7 @@
 export type DashboardTestRun = {
   id: string;
   targetUrl: string | null;
+  baselineSourceUrl: string | null;
   status: "BASELINE_CREATED" | "PASS" | "FAIL" | "ERROR";
   responseBody: unknown;
   detectedSchema: unknown;

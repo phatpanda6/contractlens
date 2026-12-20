@@ -38,6 +38,11 @@ test("focuses nested list paths beyond the preview and clears on a new check", a
   });
   const run = page.getByRole("button", { name: "Run check", exact: true });
   await run.click();
+  // This older API response does not identify the baseline used by the run.
+  await expect(page.locator(".result-metadata dd")).toHaveText([
+    "Not recorded",
+    "/api/demo/products/v1",
+  ]);
   const inspect = page.getByRole("button", { name: "Inspect items[].price" });
   await inspect.click();
   const matches = page.locator(".json-line[data-change]");
@@ -105,6 +110,9 @@ test("keeps recorded targets truthful through edits, reload, baseline acceptance
     exact: true,
   });
   const result = page.locator(".comparison-card");
+  const sources = result.locator(".run-sources dd");
+  const v1 = "/api/demo/products/v1";
+  const v2 = "/api/demo/products/v2";
   const changes = page.getByRole("region", {
     name: "Detected changes",
     exact: true,
@@ -124,9 +132,7 @@ test("keeps recorded targets truthful through edits, reload, baseline acceptance
   await runButton.click();
   await expect(result.getByText("Pass", { exact: true })).toBeVisible();
   await expect(guidance).toContainText("Choose v2 and select Run check");
-  await expect(result.locator(".result-metadata")).toContainText(
-    "/api/demo/products/v1",
-  );
+  await expect(sources).toHaveText([v1, v1]);
 
   const baselineSource = page
     .getByRole("region", { name: "Saved baseline response", exact: true })
@@ -149,6 +155,7 @@ test("keeps recorded targets truthful through edits, reload, baseline acceptance
     "Captured from /api/demo/products/v1",
   );
   await expect(latestSource).toHaveText("Checked /api/demo/products/v1");
+  await expect(sources).toHaveText([v1, v1]);
   await expect(warning).toContainText(
     "The result below is for v1. Select Run check to compare v2 with the v1 baseline.",
   );
@@ -172,9 +179,7 @@ test("keeps recorded targets truthful through edits, reload, baseline acceptance
     "Captured from /api/demo/products/v1",
   );
   await expect(latestSource).toHaveText("Checked /api/demo/products/v2");
-  await expect(result.locator(".result-metadata")).toContainText(
-    "/api/demo/products/v2",
-  );
+  await expect(sources).toHaveText([v1, v2]);
   await expect(
     changes.getByText("3 changes found", { exact: true }),
   ).toBeVisible();
@@ -246,6 +251,7 @@ test("keeps recorded targets truthful through edits, reload, baseline acceptance
     0,
   );
   await expect(guidance).toContainText("Run another check to verify it.");
+  await expect(sources).toHaveText([v1, v2]);
   await expect(result.locator("[data-change]")).toHaveCount(0);
   await expect(result.getByText("Fail", { exact: true })).toBeVisible();
   await expect(
@@ -260,6 +266,7 @@ test("keeps recorded targets truthful through edits, reload, baseline acceptance
     "Captured from /api/demo/products/v2",
   );
   await expect(guidance).toContainText("Baseline updated");
+  await expect(sources).toHaveText([v1, v2]);
   await expect(baselineTag).toContainText("Version 2");
   await expect(result.getByText("Fail", { exact: true })).toBeVisible();
   await expect(
@@ -288,6 +295,11 @@ test("keeps recorded targets truthful through edits, reload, baseline acceptance
   ).toBeVisible();
   await expect(history.nth(0).getByText("Pass", { exact: true })).toBeVisible();
   await expect(history.nth(1).getByText("Fail", { exact: true })).toBeVisible();
+  await expect(sources).toHaveText([v2, v2]);
+  await expect(history.nth(1).locator("dd")).toHaveText(["v1", "v2"]);
+  await page.reload();
+  await expect(sources).toHaveText([v2, v2]);
+  await expect(history.nth(1).locator("dd")).toHaveText(["v1", "v2"]);
 });
 
 test("copies JSON for the selected view without copying line numbers", async ({

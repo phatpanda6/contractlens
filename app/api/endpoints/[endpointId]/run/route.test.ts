@@ -27,6 +27,7 @@ describe("POST /api/endpoints/[endpointId]/run", () => {
     id: "endpoint-1",
     method: "GET",
     url: "/api/demo/products/v1",
+    baselineSourceUrl: "/api/demo/products/v1",
     baselineSchema: {
       id: "string",
       title: "string",
@@ -118,6 +119,7 @@ describe("POST /api/endpoints/[endpointId]/run", () => {
         id: "run-1",
         endpointId: endpoint.id,
         targetUrl: endpoint.url,
+        baselineSourceUrl: null,
         status: "BASELINE_CREATED",
         responseBody: demoProductV1,
         detectedSchema: endpoint.baselineSchema,
@@ -145,6 +147,7 @@ describe("POST /api/endpoints/[endpointId]/run", () => {
         id: "run-1",
         endpointId: endpoint.id,
         targetUrl: endpoint.url,
+        baselineSourceUrl: endpoint.baselineSourceUrl,
         status: "PASS",
         responseBody: latest,
         detectedSchema: { ...endpoint.baselineSchema, brand: "string" },
@@ -169,6 +172,7 @@ describe("POST /api/endpoints/[endpointId]/run", () => {
         endpointId: "endpoint-1",
         status: "FAIL",
         targetUrl: "/api/demo/products/v2",
+        baselineSourceUrl: "/api/demo/products/v1",
         diff: [
           {
             type: "MISSING_FIELD",
@@ -192,6 +196,21 @@ describe("POST /api/endpoints/[endpointId]/run", () => {
     });
     expect(prismaMocks.updateEndpoint).not.toHaveBeenCalled();
     expectCompleted("FAIL", 3);
+  });
+
+  it("does not guess a legacy baseline source from the target", async () => {
+    prismaMocks.findUnique.mockResolvedValue({
+      ...endpoint,
+      baselineSourceUrl: null,
+    });
+    fetchMock.mockResolvedValue(Response.json(demoProductV1));
+
+    const response = await runCheck();
+    expect((await response.json()).testRun).toMatchObject({
+      status: "PASS",
+      baselineSourceUrl: null,
+      targetUrl: endpoint.url,
+    });
   });
 
   it.each([
@@ -247,6 +266,7 @@ describe("POST /api/endpoints/[endpointId]/run", () => {
         id: "run-1",
         endpointId: endpoint.id,
         targetUrl: endpoint.url,
+        baselineSourceUrl: null,
         status: "ERROR",
         errorMessage,
       },
@@ -272,6 +292,7 @@ describe("POST /api/endpoints/[endpointId]/run", () => {
       data: {
         endpointId: endpoint.id,
         targetUrl: url,
+        baselineSourceUrl: null,
         status: "ERROR",
         errorMessage:
           "Hosted demo only allows approved ContractLens demo endpoints",
