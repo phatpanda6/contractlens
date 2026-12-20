@@ -23,12 +23,40 @@ vi.mock("@/lib/prisma", () => ({
 }));
 
 describe("POST /api/endpoints/[endpointId]/run", () => {
+  const endpoint = {
+    id: "endpoint-1",
+    method: "GET",
+    url: "/api/demo/products/v1",
+    baselineSchema: {
+      id: "string",
+      title: "string",
+      price: "number",
+      inStock: "boolean",
+    },
+  };
+
+  function runCheck() {
+    const request = new Request(
+      "http://localhost:3000/api/endpoints/endpoint-1/run",
+      { method: "POST" },
+    );
+    return POST(request, {
+      params: Promise.resolve({ endpointId: endpoint.id }),
+    });
+  }
+
   beforeEach(() => {
     prismaMocks.findUnique.mockReset();
     prismaMocks.createTestRun.mockReset();
     prismaMocks.updateEndpoint.mockReset();
     fetchMock.mockReset();
     vi.stubGlobal("fetch", fetchMock);
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    prismaMocks.findUnique.mockResolvedValue(endpoint);
+    prismaMocks.createTestRun.mockImplementation(({ data }) => ({
+      id: "run-1",
+      ...data,
+    }));
   });
 
   afterEach(() => {
@@ -37,35 +65,104 @@ describe("POST /api/endpoints/[endpointId]/run", () => {
     vi.unstubAllEnvs();
   });
 
-  it("persists FAIL when the latest response contains breaking schema changes", async () => {
+  function expectCompleted(status: string, diffCount: number) {
+    expect(prismaMocks.createTestRun).toHaveBeenCalledOnce();
+    expect(console.info).toHaveBeenCalledOnce();
+    expect(console.info).toHaveBeenCalledWith({
+      event: "endpoint_run_completed",
+      runId: "run-1",
+      endpointId: endpoint.id,
+      status,
+      durationMs: expect.any(Number),
+      diffCount,
+    });
+  }
+
+  it("returns 404 without starting a check for a missing endpoint", async () => {
+    prismaMocks.findUnique.mockResolvedValue(null);
+
+    const response = await runCheck();
+
+    expect(response.status).toBe(404);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(prismaMocks.createTestRun).not.toHaveBeenCalled();
+    expect(console.info).not.toHaveBeenCalled();
+  });
+
+  it("saves the first response as the baseline and returns the updated endpoint", async () => {
     prismaMocks.findUnique.mockResolvedValue({
-      id: "endpoint-1",
-      method: "GET",
-      url: "/api/demo/products/v2",
-      baselineSchema: {
-        id: "string",
-        title: "string",
-        price: "number",
-        inStock: "boolean",
+      ...endpoint,
+      baselineSchema: null,
+    });
+    const updated = {
+      ...endpoint,
+      baselineExample: demoProductV1,
+      baselineSourceUrl: endpoint.url,
+    };
+    prismaMocks.updateEndpoint.mockResolvedValue(updated);
+    fetchMock.mockResolvedValue(Response.json(demoProductV1));
+
+    const response = await runCheck();
+
+    expect(prismaMocks.updateEndpoint).toHaveBeenCalledWith({
+      where: { id: endpoint.id },
+      data: {
+        baselineSourceUrl: endpoint.url,
+        baselineExample: demoProductV1,
+        baselineSchema: endpoint.baselineSchema,
       },
     });
-
-    vi.spyOn(console, "info").mockImplementation(() => {});
-
-    prismaMocks.createTestRun.mockResolvedValue({
-      id: "run-1",
+    expect(await response.json()).toEqual({
+      endpoint: updated,
+      testRun: {
+        id: "run-1",
+        endpointId: endpoint.id,
+        targetUrl: endpoint.url,
+        status: "BASELINE_CREATED",
+        responseBody: demoProductV1,
+        detectedSchema: endpoint.baselineSchema,
+        diff: [],
+      },
     });
+    expectCompleted("BASELINE_CREATED", 0);
+  });
 
-    fetchMock.mockResolvedValue(Response.json(demoProductV2));
-
-    const request = new Request(
-      "http://localhost:3000/api/endpoints/endpoint-1/run",
-      { method: "POST" },
+  it("records a PASS for an added field in a +json response", async () => {
+    const latest = { ...demoProductV1, brand: "Nike" };
+    fetchMock.mockResolvedValue(
+      Response.json(latest, {
+        headers: {
+          "content-type": "application/vnd.product+json; charset=utf-8",
+        },
+      }),
     );
 
-    await POST(request, {
-      params: Promise.resolve({ endpointId: "endpoint-1" }),
+    const response = await runCheck();
+
+    expect(await response.json()).toEqual({
+      endpoint,
+      testRun: {
+        id: "run-1",
+        endpointId: endpoint.id,
+        targetUrl: endpoint.url,
+        status: "PASS",
+        responseBody: latest,
+        detectedSchema: { ...endpoint.baselineSchema, brand: "string" },
+        diff: [{ type: "NEW_FIELD", path: "brand", severity: "info" }],
+      },
     });
+    expect(prismaMocks.updateEndpoint).not.toHaveBeenCalled();
+    expectCompleted("PASS", 1);
+  });
+
+  it("persists FAIL when the latest response contains breaking schema changes", async () => {
+    prismaMocks.findUnique.mockResolvedValue({
+      ...endpoint,
+      url: "/api/demo/products/v2",
+    });
+    fetchMock.mockResolvedValue(Response.json(demoProductV2));
+
+    await runCheck();
 
     expect(prismaMocks.createTestRun).toHaveBeenCalledWith({
       data: expect.objectContaining({
@@ -93,318 +190,110 @@ describe("POST /api/endpoints/[endpointId]/run", () => {
         ],
       }),
     });
+    expect(prismaMocks.updateEndpoint).not.toHaveBeenCalled();
+    expectCompleted("FAIL", 3);
   });
 
-  it("logs a structured summary when a breaking run completes", async () => {
-    const infoSpy = vi.spyOn(console, "info").mockImplementation(() => {});
+  it.each([
+    ["Endpoint returned HTTP 503", () => new Response(null, { status: 503 })],
+    [
+      "Expected JSON but received text/plain",
+      () => new Response("text", { headers: { "content-type": "text/plain" } }),
+    ],
+    [
+      "Expected JSON but received no Content-Type header",
+      () => new Response(null),
+    ],
+    [
+      "Endpoint response was not valid JSON",
+      () =>
+        new Response("bad", {
+          headers: { "content-type": "application/json" },
+        }),
+    ],
+    [
+      "Endpoint response was too large",
+      () => Response.json({}, { headers: { "content-length": "1048577" } }),
+    ],
+    [
+      "Endpoint response could not be read",
+      () =>
+        new Response(
+          new ReadableStream({
+            start(c) {
+              c.error(new Error("read"));
+            },
+          }),
+          { headers: { "content-type": "application/json" } },
+        ),
+    ],
+    [
+      "Endpoint request timed out",
+      () => Promise.reject(new DOMException("timeout", "TimeoutError")),
+    ],
+    [
+      "Endpoint request failed",
+      () => Promise.reject(new Error("Network unavailable")),
+    ],
+  ] as const)("records one ERROR: %s", async (errorMessage, fetchResponse) => {
+    fetchMock.mockImplementation(fetchResponse);
 
-    prismaMocks.findUnique.mockResolvedValue({
-      id: "endpoint-1",
-      method: "GET",
-      url: "/api/demo/products/v2",
-      baselineSchema: {
-        id: "string",
-        title: "string",
-        price: "number",
-        inStock: "boolean",
+    const response = await runCheck();
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      endpoint,
+      testRun: {
+        id: "run-1",
+        endpointId: endpoint.id,
+        targetUrl: endpoint.url,
+        status: "ERROR",
+        errorMessage,
       },
     });
-
-    prismaMocks.createTestRun.mockResolvedValue({
-      id: "run-1",
-      endpointId: "endpoint-1",
-      status: "FAIL",
-    });
-
-    fetchMock.mockResolvedValue(Response.json(demoProductV2));
-
-    const request = new Request(
-      "http://localhost:3000/api/endpoints/endpoint-1/run",
-      { method: "POST" },
-    );
-
-    await POST(request, {
-      params: Promise.resolve({ endpointId: "endpoint-1" }),
-    });
-
-    expect(infoSpy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        event: "endpoint_run_completed",
-        runId: "run-1",
-        endpointId: "endpoint-1",
-        status: "FAIL",
-        durationMs: expect.any(Number),
-        diffCount: 3,
-      }),
-    );
+    expect(prismaMocks.updateEndpoint).not.toHaveBeenCalled();
+    expectCompleted("ERROR", 0);
   });
 
-  it("logs a structured summary when a baseline is created", async () => {
-    const infoSpy = vi.spyOn(console, "info").mockImplementation(() => {});
-
-    prismaMocks.findUnique.mockResolvedValue({
-      id: "endpoint-1",
-      method: "GET",
-      url: "/api/demo/products/v1",
-      baselineSchema: null,
-    });
-
-    prismaMocks.updateEndpoint.mockResolvedValue({
-      id: "endpoint-1",
-    });
-
-    prismaMocks.createTestRun.mockResolvedValue({
-      id: "run-1",
-      endpointId: "endpoint-1",
-      status: "BASELINE_CREATED",
-    });
-
-    fetchMock.mockResolvedValue(Response.json(demoProductV1));
-
-    const request = new Request(
-      "http://localhost:3000/api/endpoints/endpoint-1/run",
-      { method: "POST" },
-    );
-
-    await POST(request, {
-      params: Promise.resolve({ endpointId: "endpoint-1" }),
-    });
-
-    expect(prismaMocks.updateEndpoint).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({ baselineSourceUrl: "/api/demo/products/v1" }),
-      }),
-    );
-
-    expect(infoSpy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        event: "endpoint_run_completed",
-        runId: "run-1",
-        endpointId: "endpoint-1",
-        status: "BASELINE_CREATED",
-        durationMs: expect.any(Number),
-        diffCount: 0,
-      }),
-    );
-  });
-
-  it("logs a structured summary when an endpoint returns a non-2xx response", async () => {
-    const infoSpy = vi.spyOn(console, "info").mockImplementation(() => {});
-
-    prismaMocks.findUnique.mockResolvedValue({
-      id: "endpoint-1",
-      method: "GET",
-      url: "/api/demo/products/v1",
-    });
-
-    prismaMocks.createTestRun.mockResolvedValue({
-      id: "run-1",
-      endpointId: "endpoint-1",
-      status: "ERROR",
-    });
-
-    fetchMock.mockResolvedValue(new Response(null, { status: 503 }));
-
-    const request = new Request(
-      "http://localhost:3000/api/endpoints/endpoint-1/run",
-      { method: "POST" },
-    );
-
-    await POST(request, {
-      params: Promise.resolve({ endpointId: "endpoint-1" }),
-    });
-
-    expect(infoSpy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        event: "endpoint_run_completed",
-        runId: "run-1",
-        endpointId: "endpoint-1",
-        status: "ERROR",
-        durationMs: expect.any(Number),
-        diffCount: 0,
-      }),
-    );
-  });
-
-  it("logs a structured summary when fetching the endpoint fails", async () => {
-    const infoSpy = vi.spyOn(console, "info").mockImplementation(() => {});
-
-    prismaMocks.findUnique.mockResolvedValue({
-      id: "endpoint-1",
-      method: "GET",
-      url: "/api/demo/products/v1",
-    });
-
-    prismaMocks.createTestRun.mockResolvedValue({
-      id: "run-1",
-      endpointId: "endpoint-1",
-      status: "ERROR",
-    });
-
-    fetchMock.mockRejectedValue(new Error("Network unavailable"));
-
-    const request = new Request(
-      "http://localhost:3000/api/endpoints/endpoint-1/run",
-      { method: "POST" },
-    );
-
-    await POST(request, {
-      params: Promise.resolve({ endpointId: "endpoint-1" }),
-    });
-
-    expect(infoSpy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        event: "endpoint_run_completed",
-        runId: "run-1",
-        endpointId: "endpoint-1",
-        status: "ERROR",
-        durationMs: expect.any(Number),
-        diffCount: 0,
-      }),
-    );
-  });
-
-  it("persists ERROR without fetching when a stored external URL is run in hosted demo mode", async () => {
+  it("rejects a stored external URL without fetching in hosted demo mode", async () => {
     vi.stubEnv("HOSTED_DEMO_MODE", "true");
-
-    vi.spyOn(console, "info").mockImplementation(() => {});
-
+    const url = "https://api.example.com/products";
     prismaMocks.findUnique.mockResolvedValue({
-      id: "endpoint-1",
-      method: "GET",
-      url: "https://api.example.com/products",
+      ...endpoint,
+      url,
       baselineSchema: null,
     });
 
-    prismaMocks.createTestRun.mockResolvedValue({
-      id: "run-1",
-      endpointId: "endpoint-1",
-      status: "ERROR",
-    });
-
-    const request = new Request(
-      "http://localhost:3000/api/endpoints/endpoint-1/run",
-      { method: "POST" },
-    );
-
-    await POST(request, {
-      params: Promise.resolve({ endpointId: "endpoint-1" }),
-    });
+    await runCheck();
 
     expect(fetchMock).not.toHaveBeenCalled();
-
+    expect(prismaMocks.updateEndpoint).not.toHaveBeenCalled();
     expect(prismaMocks.createTestRun).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        endpointId: "endpoint-1",
+      data: {
+        endpointId: endpoint.id,
+        targetUrl: url,
         status: "ERROR",
         errorMessage:
           "Hosted demo only allows approved ContractLens demo endpoints",
-      }),
+      },
     });
-
+    expectCompleted("ERROR", 0);
   });
 
-  it("logs a structured summary when the response is not JSON", async () => {
-    const infoSpy = vi.spyOn(console, "info").mockImplementation(() => {});
-
-    prismaMocks.findUnique.mockResolvedValue({
-      id: "endpoint-1",
-      method: "GET",
-      url: "/api/demo/products/v1",
-    });
-
-    prismaMocks.createTestRun.mockResolvedValue({
-      id: "run-1",
-      endpointId: "endpoint-1",
-      status: "ERROR",
-    });
-
-    fetchMock.mockResolvedValue(
-      new Response("plain text", {
-        status: 200,
-        headers: {
-          "content-type": "text/plain",
-        },
-      }),
+  it("returns 500 without logging completion if the error record cannot be saved", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    fetchMock.mockResolvedValue(new Response(null, { status: 503 }));
+    prismaMocks.createTestRun.mockRejectedValue(
+      new Error("Database unavailable"),
     );
 
-    const request = new Request(
-      "http://localhost:3000/api/endpoints/endpoint-1/run",
-      { method: "POST" },
-    );
+    const response = await runCheck();
 
-    await POST(request, {
-      params: Promise.resolve({ endpointId: "endpoint-1" }),
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({
+      error: "Failed to run endpoint check",
     });
-
-    expect(prismaMocks.createTestRun).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        status: "ERROR",
-        errorMessage: "Expected JSON but received text/plain",
-      }),
-    });
-
-    expect(infoSpy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        event: "endpoint_run_completed",
-        runId: "run-1",
-        endpointId: "endpoint-1",
-        status: "ERROR",
-        durationMs: expect.any(Number),
-        diffCount: 0,
-      }),
-    );
-  });
-
-  it("logs a structured summary when the response contains invalid JSON", async () => {
-    const infoSpy = vi.spyOn(console, "info").mockImplementation(() => {});
-
-    prismaMocks.findUnique.mockResolvedValue({
-      id: "endpoint-1",
-      method: "GET",
-      url: "/api/demo/products/v1",
-    });
-
-    prismaMocks.createTestRun.mockResolvedValue({
-      id: "run-1",
-      endpointId: "endpoint-1",
-      status: "ERROR",
-    });
-
-    fetchMock.mockResolvedValue(
-      new Response("not valid JSON", {
-        status: 200,
-        headers: {
-          "content-type": "application/json",
-        },
-      }),
-    );
-
-    const request = new Request(
-      "http://localhost:3000/api/endpoints/endpoint-1/run",
-      { method: "POST" },
-    );
-
-    await POST(request, {
-      params: Promise.resolve({ endpointId: "endpoint-1" }),
-    });
-
-    expect(prismaMocks.createTestRun).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        status: "ERROR",
-        errorMessage: "Endpoint response was not valid JSON",
-      }),
-    });
-
-    expect(infoSpy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        event: "endpoint_run_completed",
-        runId: "run-1",
-        endpointId: "endpoint-1",
-        status: "ERROR",
-        durationMs: expect.any(Number),
-        diffCount: 0,
-      }),
-    );
+    expect(console.info).not.toHaveBeenCalled();
+    expect(prismaMocks.createTestRun).toHaveBeenCalledOnce();
   });
 });

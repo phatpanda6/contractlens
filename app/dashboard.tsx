@@ -1,6 +1,6 @@
 "use client";
 
-import { formatDiff, type SchemaDiff } from "@/lib/contractlens";
+import { formatDiff } from "@/lib/contractlens";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { EndpointConfigForm } from "./endpoint-config-form";
@@ -15,59 +15,40 @@ import {
   addExplanationToRun,
   applySavedResult,
   latestResponseIsBaseline,
+  savedComparison,
 } from "./saved-result";
 import { ResponseView } from "./response-view";
 import { Signal } from "./signal";
 import { JsonPanel } from "./json-panel";
 import { UiIcon } from "./ui-icon";
-import type { DashboardProject } from "./dashboard-types";
+import type { DashboardProject, DashboardTestRun } from "./dashboard-types";
 
-function isSchemaDiff(value: unknown): value is SchemaDiff {
-  if (typeof value !== "object" || value === null) {
-    return false;
-  }
-
-  if (!("type" in value) || !("path" in value) || !("severity" in value)) {
-    return false;
-  }
-
-  const hasValidType =
-    value.type === "MISSING_FIELD" ||
-    value.type === "NEW_FIELD" ||
-    value.type === "TYPE_CHANGED";
-
-  if (!hasValidType) {
-    return false;
-  }
-
-  if (typeof value.path !== "string") {
-    return false;
-  }
-
-  const hasValidSeverity =
-    value.severity === "breaking" || value.severity === "info";
-
-  if (!hasValidSeverity) {
-    return false;
-  }
-
-  if ("from" in value && typeof value.from !== "string") {
-    return false;
-  }
-
-  if ("to" in value && typeof value.to !== "string") {
-    return false;
-  }
-
-  if (
-    value.type === "TYPE_CHANGED" &&
-    (!("from" in value) || !("to" in value))
-  ) {
-    return false;
-  }
-
-  return true;
-}
+const statusPresentation = {
+  BASELINE_CREATED: {
+    label: "Baseline created",
+    title: "Your baseline is ready",
+    tone: "neutral",
+    colorClasses: "bg-blue-100 text-blue-700",
+  },
+  PASS: {
+    label: "Pass",
+    title: "No breaking changes",
+    tone: "pass",
+    colorClasses: "bg-emerald-100 text-emerald-700",
+  },
+  FAIL: {
+    label: "Fail",
+    title: "Breaking schema changes",
+    tone: "fail",
+    colorClasses: "bg-red-100 text-red-700",
+  },
+  ERROR: {
+    label: "Error",
+    title: "The check could not complete",
+    tone: "error",
+    colorClasses: "bg-amber-100 text-amber-700",
+  },
+} as const;
 
 const melbourneDateTimeFormatter = new Intl.DateTimeFormat("en-AU", {
   day: "numeric",
@@ -78,6 +59,23 @@ const melbourneDateTimeFormatter = new Intl.DateTimeFormat("en-AU", {
   timeZone: "Australia/Melbourne",
   timeZoneName: "short",
 });
+
+function historyDescription(
+  run: DashboardTestRun,
+  comparison: ReturnType<typeof savedComparison>,
+) {
+  if (run.status === "ERROR")
+    return run.errorMessage ?? "Check could not complete";
+  if (run.status === "BASELINE_CREATED")
+    return "First response saved as the contract";
+  if (!comparison) return "Comparison unavailable";
+  if (!comparison.diffs.length) return "No schema changes";
+  return `${comparison.breaking} breaking · ${comparison.info} informational`;
+}
+
+function changeCount(count: number, label: string) {
+  return `${count} ${label} ${count === 1 ? "change" : "changes"}`;
+}
 
 function revealIfNeeded(target: HTMLElement, area = target) {
   const bounds = area.getBoundingClientRect();
@@ -153,8 +151,12 @@ export function Dashboard({
     );
   }
 
-  const recentRuns = activeEndpoint.testRuns;
-  const latestRun = recentRuns[0] ?? null;
+  const recentRuns = activeEndpoint.testRuns.map((run) => ({
+    run,
+    comparison: savedComparison(run),
+  }));
+  const latestRun = recentRuns[0]?.run ?? null;
+  const comparison = recentRuns[0]?.comparison ?? null;
   const explanation = latestRun?.aiExplanation?.trim() || null;
   const explanationStatus =
     explanationRequest && explanationRequest.runId === latestRun?.id
@@ -218,98 +220,25 @@ export function Dashboard({
     latestSchema: latestRun?.detectedSchema ?? null,
   };
 
-  const statusPresentation = {
-    BASELINE_CREATED: {
-      label: "Baseline created",
-      colorClasses: "bg-blue-100 text-blue-700",
-    },
-    PASS: {
-      label: "Pass",
-      colorClasses: "bg-emerald-100 text-emerald-700",
-    },
-    FAIL: {
-      label: "Fail",
-      colorClasses: "bg-red-100 text-red-700",
-    },
-    ERROR: {
-      label: "Error",
-      colorClasses: "bg-amber-100 text-amber-700",
-    },
-  } as const;
-
   const latestStatusPresentation =
-    latestRun === null ? null : statusPresentation[latestRun.status];
-
-  const hasCompletedComparison =
-    latestRun?.status === "PASS" || latestRun?.status === "FAIL";
-
-  const latestDiffs =
-    latestRun !== null &&
-    hasCompletedComparison &&
-    Array.isArray(latestRun.diff) &&
-    latestRun.diff.every(isSchemaDiff)
-      ? latestRun.diff
-      : null;
-
-  const latestDiffCount = latestDiffs === null ? null : latestDiffs.length;
+    latestRun && statusPresentation[latestRun.status];
+  const latestDiffs = comparison?.diffs ?? null;
+  const latestDiffCount = latestDiffs?.length ?? null;
+  const messages = latestDiffs ? formatDiff(latestDiffs) : [];
+  const changeSummary = comparison
+    ? `${changeCount(comparison.breaking, "breaking")} and ${changeCount(comparison.info, "informational")}.`
+    : "";
   const isBaseline =
-    latestDiffs !== null && latestResponseIsBaseline(activeEndpoint);
+    comparison !== null && latestResponseIsBaseline(activeEndpoint);
   const isHistorical = hasDifferentTarget || isBaseline;
-
-  const breakingChangeCount =
-    latestDiffs === null
-      ? null
-      : latestDiffs.filter((diff) => diff.severity === "breaking").length;
-
-  const informationalChangeCount =
-    latestDiffs === null
-      ? null
-      : latestDiffs.filter((diff) => diff.severity === "info").length;
-
-  let unavailableReason: string | null = null;
-
-  if (latestRun === null) {
-    unavailableReason = "Not run yet";
-  } else if (latestRun.status === "BASELINE_CREATED") {
-    unavailableReason = "No comparison yet";
-  } else if (latestRun.status === "ERROR") {
-    unavailableReason = "Check failed";
-  } else if (latestDiffCount === null) {
-    unavailableReason = "Result unavailable";
-  }
-
-  const latestChanges =
-    latestDiffs === null
-      ? null
-      : latestDiffs.map((diff) => ({
-          diff,
-          message: formatDiff([diff])[0],
-        }));
-
-  const recordedTitle =
-    latestRun === null
-      ? "Ready for your first check"
-      : latestRun.status === "FAIL"
-        ? "Breaking schema changes"
-        : latestRun.status === "PASS"
-          ? "No breaking changes"
-          : latestRun.status === "BASELINE_CREATED"
-            ? "Your baseline is ready"
-            : "The check could not complete";
   const resultTitle = isBaseline
     ? "This check used the previous baseline"
     : hasDifferentTarget
       ? "This check used a different endpoint"
-      : recordedTitle;
+      : (latestStatusPresentation?.title ?? "Ready for your first check");
   const resultTone = isHistorical
     ? "neutral"
-    : latestRun?.status === "FAIL"
-      ? "fail"
-      : latestRun?.status === "PASS"
-        ? "pass"
-        : latestRun?.status === "ERROR"
-          ? "error"
-          : "neutral";
+    : (latestStatusPresentation?.tone ?? "neutral");
 
   // The table describes the recorded check. Once accepted, the current
   // baseline and latest panels match and must not show those old changes.
@@ -410,7 +339,7 @@ export function Dashboard({
               <p className="sr-only" role="status" aria-atomic="true">
                 {latestRun === null
                   ? "No recorded check yet."
-                  : `Latest recorded check: ${resultTitle}. ${breakingChangeCount === null ? "" : `${breakingChangeCount} breaking ${breakingChangeCount === 1 ? "change" : "changes"} and ${informationalChangeCount} informational ${informationalChangeCount === 1 ? "change" : "changes"}.`} Target: ${latestRunTargetUrl ?? "not recorded"}.`}
+                  : `Latest recorded check: ${resultTitle}. ${changeSummary} Target: ${latestRunTargetUrl ?? "not recorded"}.`}
               </p>
               <div className="result-header" key={`summary-${latestRun?.id}`}>
                 <div className="result-main">
@@ -432,26 +361,22 @@ export function Dashboard({
                       {isHistorical ? "Previous result" : "Latest check"}
                     </p>
                     <h2 id="comparison-heading">{resultTitle}</h2>
-                    {breakingChangeCount !== null &&
-                    informationalChangeCount !== null ? (
+                    {comparison ? (
                       <p className="result-counts">
                         <span
                           className={
-                            breakingChangeCount ? "count-breaking" : undefined
+                            comparison.breaking ? "count-breaking" : undefined
                           }
                         >
-                          <strong>{breakingChangeCount}</strong> breaking
+                          <strong>{comparison.breaking}</strong> breaking
                         </span>
                         <span className="count-divider" aria-hidden="true">
                           ·
                         </span>
                         <span
-                          className={
-                            informationalChangeCount ? "count-info" : undefined
-                          }
+                          className={comparison.info ? "count-info" : undefined}
                         >
-                          <strong>{informationalChangeCount}</strong>{" "}
-                          informational
+                          <strong>{comparison.info}</strong> informational
                         </span>
                       </p>
                     ) : (
@@ -505,21 +430,19 @@ export function Dashboard({
                       View evidence <UiIcon name="arrow" />
                     </a>
                   </div>
-                  {latestChanges === null ? (
+                  {latestDiffs === null ? (
                     <div className="comparison-empty">
                       <UiIcon name="info" />
                       <p>
                         {latestRun?.status === "ERROR"
                           ? (latestRun.errorMessage ??
                             "The latest check failed before a response could be saved.")
-                          : unavailableReason === "Result unavailable"
-                            ? "The saved comparison could not be read. Run a new check."
-                            : latestRun?.status === "BASELINE_CREATED"
-                              ? "Baseline captured. The next check will show any differences."
-                              : "Field and type changes will appear here after a comparison."}
+                          : latestRun.status === "BASELINE_CREATED"
+                            ? "Baseline captured. The next check will show any differences."
+                            : "The saved comparison could not be read. Run a new check."}
                       </p>
                     </div>
-                  ) : latestChanges.length === 0 ? (
+                  ) : latestDiffs.length === 0 ? (
                     <div className="comparison-empty">
                       <UiIcon name="check" />
                       <p>No schema changes detected.</p>
@@ -539,7 +462,7 @@ export function Dashboard({
                           </tr>
                         </thead>
                         <tbody>
-                          {latestChanges.map(({ diff, message }, index) => (
+                          {latestDiffs.map((diff, index) => (
                             <tr
                               key={index}
                               data-selected={selected === diff || undefined}
@@ -579,7 +502,9 @@ export function Dashboard({
                                     <code>{diff.path || "$"}</code>
                                   )}
                                 </div>
-                                <span className="sr-only">{message}</span>
+                                <span className="sr-only">
+                                  {messages[index]}
+                                </span>
                               </th>
                               <td data-label="Baseline">
                                 <code
@@ -620,14 +545,13 @@ export function Dashboard({
                       </table>
                       {/* "Breaking" is a rule about the response shape, not proof
                         that a particular frontend fails. Say so next to the label. */}
-                      {breakingChangeCount !== null &&
-                        breakingChangeCount > 0 && (
-                          <p className="evidence-note">
-                            <UiIcon name="info" />
-                            These changes can break code that uses the affected
-                            fields. No frontend tests ran here.
-                          </p>
-                        )}
+                      {comparison && comparison.breaking > 0 && (
+                        <p className="evidence-note">
+                          <UiIcon name="info" />
+                          These changes can break code that uses the affected
+                          fields. No frontend tests ran here.
+                        </p>
+                      )}
                     </>
                   )}
                 </section>
@@ -716,8 +640,8 @@ export function Dashboard({
               />
 
               {latestRun !== null &&
-                latestChanges !== null &&
-                latestChanges.length > 0 && (
+                latestDiffs !== null &&
+                latestDiffs.length > 0 && (
                   <AcceptBaselineButton
                     key={latestRun.id}
                     endpointId={activeEndpoint.id}
@@ -747,18 +671,8 @@ export function Dashboard({
                   </p>
                 ) : (
                   <ol className="history-list">
-                    {recentRuns.map((run) => {
+                    {recentRuns.map(({ run, comparison }) => {
                       const presentation = statusPresentation[run.status];
-                      const diffs =
-                        Array.isArray(run.diff) && run.diff.every(isSchemaDiff)
-                          ? run.diff
-                          : null;
-                      const breaking = diffs?.filter(
-                        (diff) => diff.severity === "breaking",
-                      ).length;
-                      const info = diffs?.filter(
-                        (diff) => diff.severity === "info",
-                      ).length;
                       return (
                         <li key={run.id}>
                           <span
@@ -770,15 +684,7 @@ export function Dashboard({
                             {run.targetUrl ?? "Target not recorded"}
                           </code>
                           <span className="history-description">
-                            {run.status === "ERROR"
-                              ? (run.errorMessage ?? "Check could not complete")
-                              : run.status === "BASELINE_CREATED"
-                                ? "First response saved as the contract"
-                                : diffs === null
-                                  ? "Comparison unavailable"
-                                  : diffs.length === 0
-                                    ? "No schema changes"
-                                    : `${breaking} breaking · ${info} informational`}
+                            {historyDescription(run, comparison)}
                           </span>
                           <time dateTime={run.createdAt.toISOString()}>
                             {melbourneDateTimeFormatter.format(run.createdAt)}

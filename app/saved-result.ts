@@ -1,5 +1,19 @@
+import { isSchemaDiffArray } from "../lib/contractlens/stored-diffs";
 import type { DashboardEndpoint, DashboardTestRun } from "./dashboard-types";
 import type { EndpointAction } from "./endpoint-actions";
+
+// null means there is no readable comparison. An empty diff is a real
+// comparison with zero changes.
+export function savedComparison(run: DashboardTestRun) {
+  if (run.status !== "PASS" && run.status !== "FAIL") return null;
+  if (!isSchemaDiffArray(run.diff)) return null;
+
+  let breaking = 0;
+  for (const diff of run.diff) {
+    if (diff.severity === "breaking") breaking++;
+  }
+  return { diffs: run.diff, breaking, info: run.diff.length - breaking };
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
