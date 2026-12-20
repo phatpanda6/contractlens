@@ -44,6 +44,7 @@
   .action { justify-self: center; }
 }
 .content {
+  transition: opacity 180ms ease, transform 220ms ease;
   max-width: 65ch;
   margin-top: 0.85rem;
   padding-top: 0.8rem;
@@ -51,6 +52,9 @@
   font-size: 0.88rem;
   line-height: 1.6;
   scroll-margin-top: 0.75rem;
+}
+@starting-style {
+  .content { opacity: 0; transform: translateY(4px); }
 }
 .content:focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; }
 .content h4 { font-weight: 690; margin-bottom: 0.2rem; }

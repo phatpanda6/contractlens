@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type SubmitEvent } from "react";
+import { useRef, useState, type SubmitEvent } from "react";
 import { RunCheckButton } from "./run-check-button";
 import { useEndpointActions } from "./endpoint-actions";
 import { UiIcon } from "./ui-icon";
@@ -29,6 +29,7 @@ export function EndpointConfigForm({
   const [name, setName] = useState(initialName);
   const [url, setUrl] = useState(initialUrl);
   const [isEditing, setIsEditing] = useState(false);
+  const editButton = useRef<HTMLButtonElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState({ name: initialName, url: initialUrl });
   const {
@@ -107,6 +108,7 @@ export function EndpointConfigForm({
     setError(null);
     setHasUnsavedChanges(false);
     setIsEditing(false);
+    editButton.current?.focus({ preventScroll: true });
   }
 
   return (
@@ -152,6 +154,7 @@ export function EndpointConfigForm({
             type="button"
             className="button button-quiet"
             aria-expanded={isEditing}
+            ref={editButton}
             aria-controls="endpoint-editor"
             disabled={isBusy}
             onClick={() => setIsEditing(!isEditing)}
@@ -179,76 +182,81 @@ export function EndpointConfigForm({
           </>
         )}
       </p>
-      <div id="endpoint-editor" hidden={!isEditing}>
-        <form onSubmit={handleSubmit} className="endpoint-editor">
-          <p className="editor-intro">
-            Changing the target keeps the existing baseline and check history.
-          </p>
-          <div className="field">
-            <label htmlFor="endpoint-name">Endpoint name</label>
-            <input
-              id="endpoint-name"
-              name="name"
-              value={name}
-              disabled={isBusy}
-              onChange={(event) => {
-                setName(event.target.value);
-                setHasUnsavedChanges(
-                  event.target.value !== initialName || url !== initialUrl,
-                );
-                setError(null);
-              }}
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="endpoint-url">Endpoint URL</label>
-            <input
-              id="endpoint-url"
-              name="url"
-              type="text"
-              spellCheck={false}
-              autoCapitalize="none"
-              aria-describedby="endpoint-url-guidance"
-              value={url}
-              disabled={isBusy}
-              onChange={(event) => {
-                setUrl(event.target.value);
-                setHasUnsavedChanges(
-                  name !== initialName || event.target.value !== initialUrl,
-                );
-                setError(null);
-              }}
-            />
-            <p id="endpoint-url-guidance">
-              {isHostedDemoMode
-                ? "Hosted demo: use /api/demo/products/v1 or /api/demo/products/v2. Local and self-hosted installations also support public HTTPS JSON APIs."
-                : "Use a demo route or a public HTTPS endpoint that returns JSON."}
+      <div id="endpoint-editor" inert={!isEditing}>
+        <div>
+          <form onSubmit={handleSubmit} className="endpoint-editor">
+            <p className="editor-intro">
+              Changing the target keeps the existing baseline and check history.
             </p>
-          </div>
-          <div className="editor-actions">
-            <button
-              className="button button-secondary"
-              type="submit"
-              disabled={isBusy}
-              aria-busy={isSaving}
-            >
-              {isSaving ? "Saving…" : "Save endpoint"}
-            </button>
-            <button
-              className="button button-quiet"
-              type="button"
-              disabled={isBusy}
-              onClick={cancelEdit}
-            >
-              Cancel
-            </button>
-          </div>
-        </form>
+            <div className="field">
+              <label htmlFor="endpoint-name">Endpoint name</label>
+              <input
+                id="endpoint-name"
+                name="name"
+                value={name}
+                disabled={isBusy}
+                onChange={(event) => {
+                  setName(event.target.value);
+                  setHasUnsavedChanges(
+                    event.target.value !== initialName || url !== initialUrl,
+                  );
+                  setError(null);
+                }}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="endpoint-url">Endpoint URL</label>
+              <input
+                id="endpoint-url"
+                name="url"
+                type="text"
+                spellCheck={false}
+                autoCapitalize="none"
+                aria-describedby="endpoint-url-guidance"
+                value={url}
+                disabled={isBusy}
+                onChange={(event) => {
+                  setUrl(event.target.value);
+                  setHasUnsavedChanges(
+                    name !== initialName || event.target.value !== initialUrl,
+                  );
+                  setError(null);
+                }}
+              />
+              <p id="endpoint-url-guidance">
+                {isHostedDemoMode
+                  ? "Hosted demo: use /api/demo/products/v1 or /api/demo/products/v2. Local and self-hosted installations also support public HTTPS JSON APIs."
+                  : "Use a demo route or a public HTTPS endpoint that returns JSON."}
+              </p>
+            </div>
+            <div className="editor-actions">
+              <button
+                className="button button-secondary"
+                type="submit"
+                disabled={isBusy}
+                aria-busy={isSaving}
+              >
+                <span aria-hidden={isSaving}>Save endpoint</span>
+                <span aria-hidden={!isSaving}>Saving…</span>
+              </button>
+              <button
+                className="button button-quiet"
+                type="button"
+                disabled={isBusy}
+                onClick={cancelEdit}
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        </div>
       </div>
       <p className="sr-only" role="status">
         {isSaving ? "Saving endpoint…" : ""}
       </p>
-      {isSaving && <p className="toolbar-message">Saving endpoint…</p>}
+      {isSaving && !isEditing && (
+        <p className="toolbar-message">Saving endpoint…</p>
+      )}
       {error !== null && (
         <p role="alert" className="toolbar-message error-text">
           {error}

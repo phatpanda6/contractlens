@@ -57,7 +57,7 @@ test("focuses nested list paths beyond the preview and clears on a new check", a
   await expect(matches.last()).toContainText("number|string");
   await run.click();
   await expect(inspect).toHaveAttribute("aria-pressed", "false");
-  await expect(page.locator(".inspection")).toHaveCount(0);
+  await expect(page.locator(".inspection")).toBeHidden();
 });
 
 test("loads the ContractLens dashboard", async ({ page }) => {
@@ -75,6 +75,58 @@ test("loads the ContractLens dashboard", async ({ page }) => {
   await expect(page.locator("#endpoint-choice-guidance")).toContainText(
     "Select Run check for v1, then choose v2",
   );
+});
+
+test("keeps editor fields stable during version saves and reveals the full guide", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const edit = page.getByRole("button", { name: "Edit endpoint" });
+  await edit.click();
+  const widths = () =>
+    page
+      .locator(".field input")
+      .evaluateAll((inputs) =>
+        inputs.map((input) => input.getBoundingClientRect().width),
+      );
+  const initial = await widths();
+  expect(initial).toHaveLength(2);
+  for (const version of [2, 1]) {
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(
+      "**/api/endpoints/*",
+      async (route) => {
+        await pending;
+        const id = route.request().url().split("/").pop();
+        await route.fulfill({
+          json: {
+            endpoint: { id, method: "GET", ...route.request().postDataJSON() },
+          },
+        });
+      },
+      { times: 1 },
+    );
+    await page.getByRole("button", { name: "Version " + version }).click();
+    try {
+      await expect(edit).toBeDisabled();
+      expect(await widths()).toEqual(initial);
+    } finally {
+      release();
+    }
+    await expect(edit).toBeEnabled();
+    expect(await widths()).toEqual(initial);
+  }
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(edit).toBeFocused();
+  await expect(page.getByLabel("Endpoint name")).toBeHidden();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("link", { name: "How it works" }).click();
+  await expect(page.locator(".how-it-works-body")).toBeInViewport({ ratio: 1 });
+  await page.locator("#how-it-works summary").press("Enter");
+  await expect(page.locator(".how-it-works-body")).toBeHidden();
 });
 
 test("requires endpoint changes to be saved before running a check", async ({
