@@ -39,6 +39,7 @@ export function DashboardOutline() {
           <div className="endpoint-shortcuts">
             <button type="button">
               <Bar>Version 1</Bar>
+              <span className={`baseline-tag ${styles.bar}`}>Baseline</span>
             </button>
             <button type="button">
               <Bar>Version 2</Bar>
