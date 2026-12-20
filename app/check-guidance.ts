@@ -1,6 +1,6 @@
 import type { DashboardEndpoint } from "./dashboard-types";
 
-function demoVersion(url: string | null) {
+export function demoVersion(url: string | null) {
   if (url === "/api/demo/products/v1") return "v1";
   if (url === "/api/demo/products/v2") return "v2";
   return null;
@@ -60,7 +60,11 @@ export function checkGuidance(endpoint: DashboardEndpoint, isBaseline: boolean) 
             : `Select Run check for ${baseline}, then choose ${other} and run again to see what changed.`,
       };
     }
-    if (run?.status === "FAIL" && previous === endpoint.url) {
+    if (
+      run?.status === "FAIL" &&
+      previous === endpoint.url &&
+      run.baselineSourceUrl === endpoint.baselineSourceUrl
+    ) {
       return {
         label: "Demo result",
         message: `This failure is expected. Compare ${target} with the ${baseline} baseline below, or run ${baseline} for a match.`,

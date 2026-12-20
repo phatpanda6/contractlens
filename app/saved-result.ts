@@ -26,6 +26,8 @@ function readRun(value: unknown): DashboardTestRun {
     typeof value.createdAt !== "string" ||
     // Runs saved before targetUrl was introduced may contain null.
     (value.targetUrl !== null && typeof value.targetUrl !== "string") ||
+    (value.baselineSourceUrl != null &&
+      typeof value.baselineSourceUrl !== "string") ||
     typeof value.status !== "string" ||
     !["BASELINE_CREATED", "PASS", "FAIL", "ERROR"].includes(value.status)
   ) {
@@ -36,6 +38,7 @@ function readRun(value: unknown): DashboardTestRun {
   return {
     id: value.id,
     targetUrl: value.targetUrl,
+    baselineSourceUrl: value.baselineSourceUrl ?? null,
     status: value.status as DashboardTestRun["status"],
     createdAt,
     responseBody: value.responseBody ?? null,

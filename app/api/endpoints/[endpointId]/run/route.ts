@@ -144,7 +144,16 @@ export async function POST(
 
     // Even an unreadable response is a completed attempt worth keeping in history.
     const testRun = await prisma.testRun.create({
-      data: { endpointId: endpoint.id, targetUrl: endpoint.url, ...result },
+      data: {
+        endpointId: endpoint.id,
+        targetUrl: endpoint.url,
+        // Snapshot the source from the same endpoint read as the compared schema.
+        baselineSourceUrl:
+          result.status === "PASS" || result.status === "FAIL"
+            ? endpoint.baselineSourceUrl
+            : null,
+        ...result,
+      },
     });
     console.info({
       event: "endpoint_run_completed",
