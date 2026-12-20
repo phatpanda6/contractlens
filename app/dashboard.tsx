@@ -20,6 +20,8 @@ import {
 import { ResponseView } from "./response-view";
 import { Signal } from "./signal";
 import { JsonPanel } from "./json-panel";
+import { useFinishRecovery } from "./failure-recovery";
+import { MissingDemoData } from "./missing-demo-data";
 import { UiIcon } from "./ui-icon";
 import type { DashboardProject, DashboardTestRun } from "./dashboard-types";
 
@@ -177,21 +179,10 @@ export function Dashboard({
     setActiveEndpoint(applySavedResult(activeEndpoint, action, result));
   }
 
+  useFinishRecovery(activeEndpoint !== null);
+
   if (activeEndpoint === null) {
-    return (
-      <main className="workspace message-workspace">
-        <div className="message-card">
-          <span className="result-icon">
-            <UiIcon name="info" />
-          </span>
-          <h1>Demo endpoint unavailable</h1>
-          <p>
-            ContractLens loaded the Demo Project, but no endpoint was found.
-            Please try again later.
-          </p>
-        </div>
-      </main>
-    );
+    return <MissingDemoData missing="endpoint" />;
   }
 
   const recentRuns = activeEndpoint.testRuns.map((run) => ({

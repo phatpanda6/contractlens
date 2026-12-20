@@ -441,6 +441,8 @@ test("coordinates controls during a slow check and recovers from a failed reques
 test("supports keyboard evidence switching and narrow screens without page overflow", async ({
   page,
 }) => {
+  // Smooth scrolling would move the page between the two measurements below.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   const response = page.getByRole("radio", { name: "Response", exact: true });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useTransition } from "react";
+import { FailurePage } from "./failure-recovery";
 
 type DashboardErrorProps = {
   error: Error & { digest?: string };
@@ -8,34 +8,14 @@ type DashboardErrorProps = {
 };
 
 export default function DashboardError({
+  error,
   unstable_retry,
 }: DashboardErrorProps) {
-  const [isRetrying, startRetryTransition] = useTransition();
-
-  function handleRetry() {
-    startRetryTransition(() => {
-      unstable_retry();
-    });
-  }
-
   return (
-    <main className="workspace message-workspace">
-      <div className="message-card">
-        <div role="alert">
-          <h1>ContractLens could not load</h1>
-          <p>Try again to reload your endpoint and saved checks.</p>
-        </div>
-
-        <button
-          type="button"
-          onClick={handleRetry}
-          disabled={isRetrying}
-          aria-busy={isRetrying}
-          className="button button-primary"
-        >
-          {isRetrying ? "Trying again…" : "Try again"}
-        </button>
-      </div>
-    </main>
+    <FailurePage
+      failure="page"
+      reference={error.digest}
+      reload={unstable_retry}
+    />
   );
 }

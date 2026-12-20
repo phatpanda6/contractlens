@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { connection } from "next/server";
 import { Dashboard } from "./dashboard";
+import { MissingDemoData } from "./missing-demo-data";
 
 export default async function Home() {
   await connection();
@@ -51,17 +52,7 @@ export default async function Home() {
   });
 
   if (project === null) {
-    return (
-      <main className="workspace message-workspace">
-        <div className="message-card">
-          <h1>Demo data unavailable</h1>
-          <p>
-            ContractLens loaded, but the seeded demo project could not be found.
-            Please try again later.
-          </p>
-        </div>
-      </main>
-    );
+    return <MissingDemoData missing="project" />;
   }
 
   // Only the latest run needs full JSON in the browser. History uses summaries,

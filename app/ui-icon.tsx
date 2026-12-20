@@ -11,6 +11,7 @@ type IconName =
   | "change"
   | "alert"
   | "play"
+  | "retry"
   | "check"
   | "close"
   | "arrow"
@@ -31,6 +32,7 @@ const paths: Record<Exclude<IconName, "lens">, string> = {
   change: "m7 4-4 4 4 4M3 8h15M17 12l4 4-4 4m4-4H6",
   alert: "M12 3 1.8 20.5h20.4L12 3Zm0 6.5v4m0 3.3v.1",
   play: "m8 5 11 7-11 7V5Z",
+  retry: "M20 11a8 8 0 1 0-2.3 6.3M20 4v7h-7",
   check: "m5 12 4 4L19 6",
   close: "m6 6 12 12M6 18 18 6",
   arrow: "M4 12h16m-6-6 6 6-6 6",

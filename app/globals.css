@@ -120,7 +120,7 @@ h1 span { color: var(--accent); }
 .evidence-link:hover, .skill-card a:hover { text-decoration: underline; text-underline-offset: 0.2em; }
 .evidence-link svg, .skill-card a svg { width: 0.92rem; }
 
-.endpoint-card, .comparison-card, .history-card, .skill-card, .how-it-works, .loading-preview, .message-card {
+.endpoint-card, .comparison-card, .history-card, .skill-card, .how-it-works, .loading-preview {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -433,17 +433,14 @@ h1 span { color: var(--accent); }
 .spinner { flex: none; width: 0.86rem; height: 0.86rem; border: 2px solid #ffffff70; border-top-color: white; border-radius: 50%; animation: spin 0.85s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .loading-message { padding: var(--inset) 0; }
-.loading-message p, .message-card p { color: var(--muted); margin-top: 0.7rem; }
-.loading-preview, .message-card { padding: var(--inset); }
+.loading-message p { color: var(--muted); margin-top: 0.7rem; }
+.loading-preview { padding: var(--inset); }
 .loading-bar, .loading-row, .loading-columns > div { background: #e9eef8; border-radius: 0.75rem; }
 .loading-bar { width: 40%; height: 1.75rem; }
 .loading-row { height: 2.75rem; margin-top: 0.6rem; }
 .loading-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-top: 1rem; }
 .loading-columns > div { height: 9.5rem; }
-.message-workspace { min-height: 70vh; display: grid; align-content: center; }
-.message-card { max-width: 38rem; }
-.message-card h1, .loading-message h1 { font-size: clamp(1.65rem, 3.7vw, 2.8rem); }
-.message-card .button, .message-card .result-icon + h1 { margin-top: 1rem; }
+.loading-message h1 { font-size: clamp(1.65rem, 3.7vw, 2.8rem); }
 
 @media (max-width: 66rem) {
   .results-layout { grid-template-columns: minmax(0, 1fr); }
