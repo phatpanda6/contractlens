@@ -4,6 +4,7 @@ import { useRef, useState, type SubmitEvent } from "react";
 import { RunCheckButton } from "./run-check-button";
 import { useEndpointActions } from "./endpoint-actions";
 import { UiIcon } from "./ui-icon";
+import { demoVersion } from "../lib/contractlens/demo-data";
 
 type EndpointConfigFormProps = {
   endpointId: string;
@@ -13,7 +14,6 @@ type EndpointConfigFormProps = {
   method: string;
   isHostedDemoMode: boolean;
   guidance: { label: string; message: string };
-  hasDifferentTarget: boolean;
 };
 
 export function EndpointConfigForm({
@@ -24,7 +24,6 @@ export function EndpointConfigForm({
   method,
   isHostedDemoMode,
   guidance,
-  hasDifferentTarget,
 }: EndpointConfigFormProps) {
   const [name, setName] = useState(initialName);
   const [url, setUrl] = useState(initialUrl);
@@ -50,6 +49,7 @@ export function EndpointConfigForm({
   }
 
   const isBusy = pendingAction !== null;
+  const baseline = demoVersion(baselineUrl);
   const isSaving = pendingAction === "save";
   const hasEmptyField = name.trim() === "" || url.trim() === "";
 
@@ -168,20 +168,29 @@ export function EndpointConfigForm({
           />
         </div>
       </div>
-      <p
-        id="endpoint-choice-guidance"
-        role="status"
-        aria-atomic="true"
-        className={`endpoint-choice-guidance${hasDifferentTarget ? " changed-target" : ""}`}
-      >
-        {hasUnsavedChanges ? (
-          "Save your changes before running a check."
-        ) : (
-          <>
-            <strong>{guidance.label}</strong> {guidance.message}
-          </>
+      <div className="endpoint-choice-guidance">
+        <p
+          id="endpoint-choice-guidance"
+          role="status"
+          aria-atomic="true"
+        >
+          {hasUnsavedChanges ? (
+            "Save your changes before running a check."
+          ) : (
+            <>
+              <strong>{guidance.label}</strong> {guidance.message}
+            </>
+          )}
+        </p>
+        {baseline && demoVersion(initialUrl) && !hasUnsavedChanges && (
+          <DemoBaselineSwitch
+            key={initialUrl + baseline}
+            endpointId={endpointId}
+            targetUrl={initialUrl}
+            next={baseline === "v1" ? "v2" : "v1"}
+          />
         )}
-      </p>
+      </div>
       <div id="endpoint-editor" inert={!isEditing}>
         <div>
           <form onSubmit={handleSubmit} className="endpoint-editor">
@@ -263,5 +272,55 @@ export function EndpointConfigForm({
         </p>
       )}
     </section>
+  );
+}
+
+function DemoBaselineSwitch({ endpointId, targetUrl, next }: {
+  endpointId: string;
+  targetUrl: string;
+  next: "v1" | "v2";
+}) {
+  const { performAction, pendingAction } = useEndpointActions();
+  const [confirming, setConfirming] = useState(false);
+  const [error, setError] = useState("");
+  const busy = pendingAction !== null;
+
+  function switchBaseline() {
+    setError("");
+    performAction("switch", async () => {
+      try {
+        const response = await fetch(`/api/endpoints/${endpointId}/baseline`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ targetUrl, baselineUrl: `/api/demo/products/${next}` }),
+        });
+        if (response.status === 409) {
+          setError("The demo changed. Reload before trying again.");
+          return null;
+        }
+        if (!response.ok) throw new Error();
+        return await response.json();
+      } catch {
+        setError("Couldn’t update the baseline. Reload to check.");
+        return null;
+      }
+    });
+  }
+
+  return (
+    <div className="baseline-switch">
+      <button type="button" className="evidence-link" disabled={busy}
+        aria-expanded={confirming}
+        onClick={() => { setError(""); setConfirming(!confirming); }}>
+        {confirming ? "Cancel" : "Change baseline"}
+      </button>
+      {confirming && (
+        <button type="button" className="button button-secondary" disabled={busy}
+          onClick={switchBaseline}>
+          {pendingAction === "switch" ? "Saving…" : `Set ${next} as baseline`}
+        </button>
+      )}
+      {error && <span role="alert">{error}</span>}
+    </div>
   );
 }

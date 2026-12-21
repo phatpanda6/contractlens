@@ -332,8 +332,8 @@ describe("check guidance", () => {
   it("distinguishes a first capture from the seeded demo", () => {
     const empty = { ...endpoint, baselineSchema: null, testRuns: [] };
     expect(checkGuidance(empty, false).label).toBe("Get started");
-    expect(checkGuidance({ ...endpoint, testRuns: [] }, false).message)
-      .toContain("compare v2 with the v1 baseline");
+    expect(checkGuidance({ ...endpoint, testRuns: [] }, false).label)
+      .toBe("Next check: v1 baseline → v2 target");
   });
 
   it("does not describe errors, unknown targets or external failures as expected", () => {
@@ -350,14 +350,14 @@ describe("check guidance", () => {
     }
   });
 
-  it("prioritises the changed target over rerunning the accepted response", () => {
+  it("shows the next comparison without duplicating the recorded result", () => {
     const changed = {
       ...endpoint,
       url: "/api/demo/products/v1",
       baselineSourceUrl: failedRun.targetUrl,
     };
     const guidance = checkGuidance(changed, true);
-    expect(guidance.label).toBe("Target changed");
-    expect(guidance.message).toContain("compare v1 with the v2 baseline");
+    expect(guidance.label).toBe("Next check: v2 baseline → v1 target");
+    expect(guidance.message).toBe("");
   });
 });

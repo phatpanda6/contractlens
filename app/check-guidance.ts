@@ -1,9 +1,11 @@
 import type { DashboardEndpoint } from "./dashboard-types";
 
-export function demoVersion(url: string | null) {
-  if (url === "/api/demo/products/v1") return "v1";
-  if (url === "/api/demo/products/v2") return "v2";
-  return null;
+import { demoVersion } from "../lib/contractlens/demo-data";
+
+export function usedPreviousBaseline(endpoint: DashboardEndpoint) {
+  const run = endpoint.testRuns[0];
+  const source = run?.status === "BASELINE_CREATED" ? run.targetUrl : run?.baselineSourceUrl;
+  return source != null && source !== endpoint.baselineSourceUrl;
 }
 
 export function checkGuidance(endpoint: DashboardEndpoint, isBaseline: boolean) {
@@ -11,30 +13,6 @@ export function checkGuidance(endpoint: DashboardEndpoint, isBaseline: boolean) 
   const target = demoVersion(endpoint.url);
   const baseline = demoVersion(endpoint.baselineSourceUrl);
   const previous = run?.targetUrl;
-  if (previous != null && previous !== endpoint.url) {
-    const nextAction = target && baseline && target !== baseline
-      ? `to compare ${target} with the ${baseline} baseline`
-      : `for ${target ?? endpoint.url}`;
-    return {
-      label: "Target changed",
-      message: `The result below is for ${demoVersion(previous) ?? previous}. Select Run check ${nextAction}.`,
-    };
-  }
-
-  if (isBaseline) {
-    return {
-      label: "Baseline updated",
-      message: "Run another check to verify it. The previous result stays in history.",
-    };
-  }
-
-  if (run?.status === "ERROR") {
-    return {
-      label: "Check incomplete",
-      message: "Review the error below, then select Run check to retry.",
-    };
-  }
-
   if (endpoint.baselineSchema === null) {
     return {
       label: "Get started",
@@ -42,22 +20,47 @@ export function checkGuidance(endpoint: DashboardEndpoint, isBaseline: boolean) 
     };
   }
 
-  if (run && previous === null) {
+  // The next check uses the current configuration, not the last run's URLs.
+  const preview = target && baseline
+    ? `Next check: ${baseline} baseline → ${target} target`
+    : null;
+  if (previous != null && previous !== endpoint.url) {
     return {
-      label: "Previous target unknown",
-      message: "Select Run check to get a result for the selected endpoint.",
+      label: preview ?? "Target changed",
+      message: preview ? "" : "Run a check for the new target.",
     };
   }
 
-  if (target && baseline) {
+  if (isBaseline || usedPreviousBaseline(endpoint)) {
+    return {
+      label: preview ?? "Next check",
+      message: preview ? "" : "Run a check against the new baseline.",
+    };
+  }
+
+  if (run?.status === "ERROR") {
+    return {
+      label: preview ?? "Check incomplete",
+      message: "Run check to retry.",
+    };
+  }
+
+  if (run && previous === null) {
+    return {
+      label: preview ?? "Next check",
+      message: "Previous target unknown.",
+    };
+  }
+
+  if (preview) {
     const other = baseline === "v1" ? "v2" : "v1";
     if (target === baseline) {
       return {
-        label: `Try the demo · Baseline: ${baseline}`,
+        label: preview,
         message:
           run?.status === "PASS" && previous === endpoint.url
-            ? `Choose ${other} and select Run check to see what changed.`
-            : `Select Run check for ${baseline}, then choose ${other} and run again to see what changed.`,
+            ? `Try ${other} to see changes.`
+            : "",
       };
     }
     if (
@@ -66,13 +69,13 @@ export function checkGuidance(endpoint: DashboardEndpoint, isBaseline: boolean) 
       run.baselineSourceUrl === endpoint.baselineSourceUrl
     ) {
       return {
-        label: "Demo result",
-        message: `This failure is expected. Compare ${target} with the ${baseline} baseline below, or run ${baseline} for a match.`,
+        label: preview,
+        message: "Expected demo failure.",
       };
     }
     return {
-      label: "Try the demo",
-      message: `Select Run check to compare ${target} with the ${baseline} baseline.`,
+      label: preview,
+      message: "",
     };
   }
 

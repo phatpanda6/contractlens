@@ -137,8 +137,23 @@ h1 span { color: var(--accent); }
 .endpoint-choice-guidance, .toolbar-message { padding: 0.65rem var(--inset); border-top: 1px solid var(--border); color: var(--muted); font-size: 0.81rem; overflow-wrap: anywhere; }
 .endpoint-choice-guidance { background: #f6f6ff; border-radius: 0 0 var(--radius) var(--radius); color: #374870; }
 .endpoint-choice-guidance strong { margin-right: 0.4rem; color: #4338bb; }
-.endpoint-choice-guidance.changed-target { background: #fff6e8; color: #794813; }
-.changed-target strong { color: inherit; }
+@media (max-width: 43rem) {
+  .endpoint-choice-guidance strong { display: block; margin: 0 0 0.18rem; }
+}
+.endpoint-choice-guidance, .baseline-switch { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.85rem; }
+.endpoint-choice-guidance { justify-content: space-between; padding-block: 0.4rem; min-height: calc(3.35rem + 1px); }
+.endpoint-choice-guidance p { flex: 1 1 18rem; padding-block: 0.25rem; }
+/* Reserve the confirmation footprint so opening it doesn't move the result. */
+.baseline-switch { inline-size: min(100%, 16.5rem); min-height: 2.55rem; justify-content: flex-end; }
+.baseline-switch .evidence-link { margin-left: 0; order: 1; min-width: 7rem; justify-content: flex-end; }
+.baseline-switch .button { padding-inline: 0.5rem; }
+@media (max-width: 43rem) {
+  .baseline-switch { min-height: 2.75rem; justify-content: flex-start; }
+  .baseline-switch .evidence-link { order: 0; justify-content: flex-start; }
+  .baseline-switch { gap: 0.4rem; }
+  .baseline-switch .button { padding-inline: 0.35rem; font-size: 0.8rem; }
+}
+.baseline-switch [role="alert"] { flex-basis: 100%; color: #a12532; }
 .endpoint-shortcuts, .view-switch {
   position: relative;
   display: grid;

@@ -73,7 +73,7 @@ test("loads the ContractLens dashboard", async ({ page }) => {
     page.getByRole("region", { name: "Saved baseline response", exact: true }),
   ).toBeVisible();
   await expect(page.locator("#endpoint-choice-guidance")).toContainText(
-    "Select Run check for v1, then choose v2",
+    "Next check: v1 baseline → v1 target",
   );
 });
 
@@ -179,12 +179,36 @@ test("keeps recorded targets truthful through edits, reload, baseline acceptance
     .locator(".endpoint-shortcuts button")
     .filter({ hasText: "Baseline" });
   await expect(baselineTag).toContainText("Version 1");
-  const warning = guidance.filter({ hasText: "Target changed" });
+  const warning = result.locator(".eyebrow").filter({ hasText: "Different target" });
+  const preview = guidance.locator("strong");
+  await expect(preview).toHaveText("Next check: v1 baseline → v1 target");
 
   await runButton.click();
   await expect(result.getByText("Pass", { exact: true })).toBeVisible();
-  await expect(guidance).toContainText("Choose v2 and select Run check");
+  await expect(guidance).toContainText("Try v2 to see changes.");
   await expect(sources).toHaveText([v1, v1]);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const change = page.getByRole("button", { name: "Change baseline" });
+  const resultTop = () => result.evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+  const beforeSwitch = await resultTop();
+  await change.click();
+  await expect(page.getByRole("button", { name: "Set v2 as baseline" })).toBeVisible();
+  expect(await resultTop()).toBe(beforeSwitch);
+  expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(preview).toHaveText("Next check: v1 baseline → v1 target");
+  await change.click();
+  await page.getByRole("button", { name: "Set v2 as baseline" }).click();
+  await expect(preview).toHaveText("Next check: v2 baseline → v1 target");
+  await page.reload();
+  await expect(preview).toHaveText("Next check: v2 baseline → v1 target");
+  await expect(result.locator(".eyebrow")).toContainText("Previous baseline");
+  await expect(sources).toHaveText([v1, v1]);
+  await expect(history).toHaveCount(1);
+  await change.click();
+  await page.getByRole("button", { name: "Set v1 as baseline" }).click();
+  await expect(preview).toHaveText("Next check: v1 baseline → v1 target");
 
   const baselineSource = page
     .getByRole("region", { name: "Saved baseline response", exact: true })
@@ -208,16 +232,10 @@ test("keeps recorded targets truthful through edits, reload, baseline acceptance
   );
   await expect(latestSource).toHaveText("Checked /api/demo/products/v1");
   await expect(sources).toHaveText([v1, v1]);
-  await expect(warning).toContainText(
-    "The result below is for v1. Select Run check to compare v2 with the v1 baseline.",
-  );
+  await expect(preview).toHaveText("Next check: v1 baseline → v2 target");
+  await expect(warning).toBeVisible();
   await expect(baselineTag).toHaveAttribute("aria-pressed", "false");
-  await expect(warning).toBeInViewport({ ratio: 1 });
-  await expect(
-    result.getByRole("heading", {
-      name: "This check used a different endpoint",
-    }),
-  ).toBeVisible();
+  await expect(preview).toBeInViewport({ ratio: 1 });
   await expect(result.getByText("Pass", { exact: true })).toBeVisible();
 
   await page.setViewportSize({ width: 1280, height: 720 });
@@ -226,7 +244,7 @@ test("keeps recorded targets truthful through edits, reload, baseline acceptance
   await runButton.click();
   await expect(result.getByText("Fail", { exact: true })).toBeVisible();
   await expect(warning).toBeHidden();
-  await expect(guidance).toContainText("This failure is expected.");
+  await expect(guidance).toContainText("Expected demo failure.");
   await expect(baselineSource).toHaveText(
     "Captured from /api/demo/products/v1",
   );
@@ -302,7 +320,7 @@ test("keeps recorded targets truthful through edits, reload, baseline acceptance
   await expect(result.getByRole("button", { name: "Clear focus" })).toHaveCount(
     0,
   );
-  await expect(guidance).toContainText("Run another check to verify it.");
+  await expect(preview).toHaveText("Next check: v2 baseline → v2 target");
   await expect(sources).toHaveText([v1, v2]);
   await expect(result.locator("[data-change]")).toHaveCount(0);
   await expect(result.getByText("Fail", { exact: true })).toBeVisible();
@@ -317,15 +335,11 @@ test("keeps recorded targets truthful through edits, reload, baseline acceptance
   await expect(baselineSource).toHaveText(
     "Captured from /api/demo/products/v2",
   );
-  await expect(guidance).toContainText("Baseline updated");
+  await expect(preview).toHaveText("Next check: v2 baseline → v2 target");
   await expect(sources).toHaveText([v1, v2]);
   await expect(baselineTag).toContainText("Version 2");
   await expect(result.getByText("Fail", { exact: true })).toBeVisible();
-  await expect(
-    result.getByRole("heading", {
-      name: "This check used the previous baseline",
-    }),
-  ).toBeVisible();
+  await expect(result.locator(".eyebrow")).toContainText("Previous baseline");
   await expect(result.getByText("Baseline accepted")).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Accept as new baseline" }),
@@ -337,7 +351,7 @@ test("keeps recorded targets truthful through edits, reload, baseline acceptance
   await expect(result.getByText("Pass", { exact: true })).toBeVisible();
   await expect(result.locator(".result-header")).toHaveCount(1);
   await expect(result.getByText("Fail", { exact: true })).toHaveCount(0);
-  await expect(guidance).toContainText("Choose v1 and select Run check");
+  await expect(guidance).toContainText("Try v1 to see changes.");
   await expect(result.getByText("Baseline accepted")).toBeHidden();
   await expect(
     changes.getByText("0 changes found", { exact: true }),

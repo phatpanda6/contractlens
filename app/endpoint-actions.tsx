@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from "react";
 
-export type EndpointAction = "save" | "run" | "accept";
+export type EndpointAction = "save" | "run" | "accept" | "switch";
 type EndpointActions = {
   pendingAction: EndpointAction | null;
   hasUnsavedChanges: boolean;
