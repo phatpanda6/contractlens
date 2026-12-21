@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { POST } from "./route";
+import { POST, PUT } from "./route";
 import { demoProductV2 } from "@/lib/contractlens/demo-data";
 
 const prismaMocks = vi.hoisted(() => ({
   findTestRun: vi.fn(),
   updateEndpoint: vi.fn(),
+  switchBaseline: vi.fn(),
 }));
 
 vi.mock("@/lib/prisma", () => ({
@@ -14,9 +15,45 @@ vi.mock("@/lib/prisma", () => ({
     },
     endpoint: {
       update: prismaMocks.updateEndpoint,
+      updateManyAndReturn: prismaMocks.switchBaseline,
     },
   },
 }));
+
+describe("switch demo baseline", () => {
+  const v1 = "/api/demo/products/v1";
+  const v2 = "/api/demo/products/v2";
+  function change(baselineUrl: string, targetUrl: string) {
+    return PUT(
+      new Request("http://localhost/baseline", {
+        method: "PUT",
+        body: JSON.stringify({ baselineUrl, targetUrl }),
+      }),
+      { params: Promise.resolve({ endpointId: "demo" }) },
+    );
+  }
+
+  beforeEach(() => { prismaMocks.switchBaseline.mockReset(); });
+
+  it("rejects non-demo targets and sources before writing", async () => {
+    expect((await change("https://example.org", v1)).status).toBe(400);
+    expect((await change(v2, "/api/demo/products/slow")).status).toBe(400);
+    expect(prismaMocks.switchBaseline).not.toHaveBeenCalled();
+  });
+
+  it("requires the saved target and previous demo baseline to still match", async () => {
+    prismaMocks.switchBaseline.mockResolvedValue([]);
+    expect((await change(v2, v1)).status).toBe(409);
+    expect(prismaMocks.switchBaseline).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: "demo", url: v1, baselineSourceUrl: v1 },
+      data: {
+        baselineExample: demoProductV2,
+        baselineSourceUrl: v2,
+        baselineSchema: expect.objectContaining({ price: "string" }),
+      },
+    }));
+  });
+});
 
 describe("POST /api/endpoints/[endpointId]/baseline", () => {
   beforeEach(() => {
