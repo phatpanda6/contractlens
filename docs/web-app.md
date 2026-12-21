@@ -13,8 +13,13 @@ The hosted demo accepts only the built-in `/api/demo/products/v1` and
 check validated public HTTPS endpoints. The hosted demo shows deterministic
 results; live AI explanation requests are available only in local development.
 
-The selected version is the next check target. The **Baseline** label marks
+The **Next check** preview under the version buttons shows the saved baseline
+and selected target before you run a check. Switching versions updates this
+preview without changing the recorded result below. The **Baseline** label marks
 the saved demo version independently. It moves only when the baseline changes.
+When both sources are demo versions, **Change baseline** offers the other
+fixture. Confirm inline or cancel. Switching preserves the target and history
+without running a check. For real APIs, review a recorded response before accepting it.
 The header wave sweeps once per check. With reduced motion enabled the wave
 stays still and field navigation is instant.
 

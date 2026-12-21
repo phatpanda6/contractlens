@@ -4,7 +4,8 @@ import { formatDiff } from "@/lib/contractlens";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { EndpointConfigForm } from "./endpoint-config-form";
-import { checkGuidance, demoVersion } from "./check-guidance";
+import { checkGuidance, usedPreviousBaseline } from "./check-guidance";
+import { demoVersion } from "../lib/contractlens/demo-data";
 import { AcceptBaselineButton } from "./accept-baseline-button";
 import { AiExplanation, type ExplanationStatus } from "./ai-explanation";
 import {
@@ -264,19 +265,15 @@ export function Dashboard({
     : "";
   const isBaseline =
     comparison !== null && latestResponseIsBaseline(activeEndpoint);
-  const isHistorical = hasDifferentTarget || isBaseline;
-  const resultTitle = isBaseline
-    ? "This check used the previous baseline"
-    : hasDifferentTarget
-      ? "This check used a different endpoint"
-      : (latestStatusPresentation?.title ?? "Ready for your first check");
+  const baselineChanged = isBaseline || usedPreviousBaseline(activeEndpoint);
+  const isHistorical = hasDifferentTarget || baselineChanged;
+  const resultTitle = latestStatusPresentation?.title ?? "Ready for your first check";
   const resultTone = isHistorical
     ? "neutral"
     : (latestStatusPresentation?.tone ?? "neutral");
 
-  // The table describes the recorded check. Once accepted, the current
-  // baseline and latest panels match and must not show those old changes.
-  const panelDiffs = isBaseline ? null : latestDiffs;
+  // Recorded diffs may not describe the current baseline panel.
+  const panelDiffs = baselineChanged ? null : latestDiffs;
   const selected =
     selection && selection.runId === latestRun?.id
       ? (panelDiffs?.[selection.index] ?? null)
@@ -369,14 +366,12 @@ export function Dashboard({
             method={activeEndpoint.method}
             isHostedDemoMode={isHostedDemoMode}
             guidance={checkGuidance(activeEndpoint, isBaseline)}
-            hasDifferentTarget={hasDifferentTarget}
           />
 
           {isHostedDemoMode && (
             <p className="shared-notice">
               <UiIcon name="info" />
-              Shared demo · Changes to the endpoint, baseline, and history are
-              visible to other visitors.
+              Demo settings and history are shared with other visitors.
             </p>
           )}
 
@@ -407,7 +402,8 @@ export function Dashboard({
                   </span>
                   <div>
                     <p className="eyebrow">
-                      {isHistorical ? "Previous result" : "Latest check"}
+                      {latestRun ? "Last check" : "Ready"}
+                      {baselineChanged ? " · Previous baseline" : hasDifferentTarget ? " · Different target" : ""}
                     </p>
                     <h2 id="comparison-heading">{resultTitle}</h2>
                     {comparison ? (
@@ -430,7 +426,9 @@ export function Dashboard({
                       </p>
                     ) : (
                       <p className="result-description">
-                        {latestRun?.status === "BASELINE_CREATED"
+                        {baselineChanged
+                          ? "Run a new check against the current baseline."
+                          : latestRun?.status === "BASELINE_CREATED"
                           ? "Future checks will compare against this saved response."
                           : latestRun?.status === "ERROR"
                             ? "Resolve the error below, then run another check."
@@ -683,6 +681,7 @@ export function Dashboard({
               />
 
               {latestRun !== null &&
+                (!baselineChanged || isBaseline) &&
                 latestDiffs !== null &&
                 latestDiffs.length > 0 && (
                   <AcceptBaselineButton

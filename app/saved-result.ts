@@ -95,7 +95,7 @@ export function applySavedResult(
     baselineSchema: endpoint.baselineSchema,
     baselineSourceUrl: endpoint.baselineSourceUrl,
   };
-  if (action === "accept") return { ...current, ...baseline };
+  if (action === "accept" || action === "switch") return { ...current, ...baseline };
 
   if (action === "run") {
     const run = readRun(value.testRun);
