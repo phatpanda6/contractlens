@@ -45,6 +45,14 @@ This project was built to be checked, not just claimed:
 - A separate experiment tested whether an automatic check could make Claude more token-efficient. It didn't: the hook used about 6% *more* tokens, against a target of 20% fewer. That result is published in full, with raw logs, in [docs/health-check-experiment](docs/health-check-experiment/README.md).
 - Methods, prompts, results, and limits for both comparisons are in [docs/skill-comparison](docs/skill-comparison/README.md) and [docs/real-codebase-trial](docs/real-codebase-trial/README.md). Samples are small (three runs per side), and the README says so.
 
+### Engine performance
+
+Comparing two synthetic lists of 10,000 products took **60% less time** in a local Node benchmark. Only the last product changed, so the checker still had to inspect every row.
+
+![Median engine time: original 12.816 ms, skipping equal primitive merges 5.233 ms, plus single-pass inference 5.104 ms. Lower is better.](docs/images/engine-performance.svg)
+
+Run `npm run bench` to measure the current engine. [Case studies and raw results](docs/engine-optimisations.md) cover both changes and their limits. Timings exclude HTTP, storage and rendering.
+
 ## Tech stack
 
 Next.js 16 · React 19 · TypeScript · Prisma / PostgreSQL · Vitest · Playwright · Vercel AI Gateway

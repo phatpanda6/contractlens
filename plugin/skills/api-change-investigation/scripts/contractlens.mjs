@@ -64,6 +64,7 @@ function mergeLists(a, b) {
   return [mergeShapes(a[0], b[0])];
 }
 function mergeShapes(a, b) {
+  if (a === b && typeof a === "string" && !a.includes("|")) return a;
   const partsA = splitShape(a);
   const partsB = splitShape(b);
   return joinShape({
@@ -81,7 +82,10 @@ function inferSchema(value) {
     if (value.length === 0) {
       return [];
     }
-    const itemShape = value.map((item) => inferSchema(item)).reduce((merged, shape) => mergeShapes(merged, shape));
+    let itemShape = inferSchema(value[0]);
+    for (let i = 1; i < value.length; i++) {
+      itemShape = mergeShapes(itemShape, inferSchema(value[i]));
+    }
     return [itemShape];
   }
   if (typeof value === "object") {
