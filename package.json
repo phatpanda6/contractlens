@@ -11,6 +11,7 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "test:watch": "vitest",
+    "bench": "node --import tsx scripts/bench-engine.ts",
     "db:seed": "tsx prisma/seed.ts",
     "compare": "tsx scripts/compare.ts",
     "isolate": "tsx scripts/isolate.ts",

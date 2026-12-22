@@ -10,6 +10,9 @@ Install dependencies:
 npm install
 ```
 
+To measure the [engine benchmark](engine-benchmark.md), run `npm run bench`.
+It works without the web app or database.
+
 Create the PostgreSQL database used by the application and copy the safe
 configuration template:
 
