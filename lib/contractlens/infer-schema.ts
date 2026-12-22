@@ -65,11 +65,11 @@ export function inferSchema(value: unknown): JsonSchemaShape {
       return [];
     }
 
-    // Describe the list by ALL of its items: infer each item, then merge the
-    // shapes one at a time, starting from the first item's shape.
-    const itemShape = value
-      .map((item) => inferSchema(item))
-      .reduce((merged, shape) => mergeShapes(merged, shape));
+    // Merge as we go instead of keeping a separate schema for every item.
+    let itemShape = inferSchema(value[0]);
+    for (let i = 1; i < value.length; i++) {
+      itemShape = mergeShapes(itemShape, inferSchema(value[i]));
+    }
 
     return [itemShape];
   }

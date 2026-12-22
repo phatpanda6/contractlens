@@ -3,7 +3,7 @@
 Run `npm run bench` after installing dependencies. For machine-readable output,
 use `npm run --silent bench -- --json`. No database, server or API key is needed.
 
-See the [first optimisation case study](engine-optimisations.md) for paired results.
+See the [optimisation case studies](engine-optimisations.md) for before/after results.
 
 ## What one operation measures
 

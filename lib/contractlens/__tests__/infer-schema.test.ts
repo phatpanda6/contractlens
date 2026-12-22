@@ -145,6 +145,19 @@ function orderings(items: unknown[]): unknown[][] {
 
 // Lists are described by all of their items merged together.
 describe("inferSchema with lists", () => {
+  it("keeps a single nested item's shape without marking fields optional", () => {
+    expect(inferSchema([{ tags: ["sale"], price: 1 }])).toEqual([
+      { tags: ["string"], price: "number" },
+    ]);
+  });
+
+  it("keeps earlier differences when the final item adds a field", () => {
+    const items = [{ price: 1 }, { price: "2" }, { price: 3, sale: true }];
+    expect(inferSchema(items)).toEqual([
+      { price: "number|string", sale: "boolean|undefined" },
+    ]);
+  });
+
   it("describes a list by all of its items, not just the first", () => {
     const result = inferSchema([
       { id: "p_1", price: 10 },
