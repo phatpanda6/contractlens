@@ -32,6 +32,9 @@ export function mergeShapes(
   a: JsonSchemaShape,
   b: JsonSchemaShape,
 ): JsonSchemaShape {
+  // Matching single types need no merge. Unions still need normalising.
+  if (a === b && typeof a === "string" && !a.includes("|")) return a;
+
   const partsA = splitShape(a);
   const partsB = splitShape(b);
 

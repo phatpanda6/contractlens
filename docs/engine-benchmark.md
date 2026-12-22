@@ -3,6 +3,8 @@
 Run `npm run bench` after installing dependencies. For machine-readable output,
 use `npm run --silent bench -- --json`. No database, server or API key is needed.
 
+See the [first optimisation case study](engine-optimisations.md) for paired results.
+
 ## What one operation measures
 
 - **Pair:** `compareResponses` on two parsed responses, including both schema
@@ -46,7 +48,7 @@ counts and verdict before timing each case. It warms each stage for at least
 elapsed time divided by operations in that batch. The reported p95 is the
 30th sorted sample, **not** the 95th percentile of individual request latencies.
 
-## What to try next
+## Opportunities identified at baseline
 
 For 10,000 products, comparing the two already-inferred schemas takes about
 1 µs. Inferring one list takes about 6.65 ms. A separate Node CPU profile of

@@ -64,6 +64,7 @@ function mergeLists(a, b) {
   return [mergeShapes(a[0], b[0])];
 }
 function mergeShapes(a, b) {
+  if (a === b && typeof a === "string" && !a.includes("|")) return a;
   const partsA = splitShape(a);
   const partsB = splitShape(b);
   return joinShape({

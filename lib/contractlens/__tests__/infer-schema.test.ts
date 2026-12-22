@@ -10,6 +10,10 @@ describe("mergeShapes", () => {
     expect(mergeShapes("number", "number")).toEqual("number");
   });
 
+  it("still normalises equal unions even if their names are out of order", () => {
+    expect(mergeShapes("string|number", "string|number")).toBe("number|string");
+  });
+
   it("joins two different primitives into a union", () => {
     expect(mergeShapes("number", "string")).toEqual("number|string");
   });
